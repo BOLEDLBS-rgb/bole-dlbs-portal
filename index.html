@@ -497,8 +497,7 @@ body{
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}
-}
-@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
+}@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
   .role-card,.login-card,.shell .topbar,.card,.modal{background:rgba(255,255,255,.97);}
 }
 
@@ -858,6 +857,31 @@ body.dlbs-theme-navy.dlbs-photo-bg{background-image:linear-gradient(120deg,rgba(
   .login-card,.center-wrap::before,.center-wrap::after{animation:none!important;}
   .login-card .btn-primary,.login-card .field input,.login-card .field select{transition:none!important;}
 }
+
+/* ACCESSIBILITY FIX: make all login-form text black and give it a light glass surface */
+.login-card{
+  color:#111!important;
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.97),rgba(250,246,235,.94) 55%,rgba(237,242,249,.96)),
+    linear-gradient(135deg,#fff,#eef2f8)!important;
+  border-color:rgba(196,151,70,.82)!important;
+}
+.login-card .eyebrow,
+.login-card h2,
+.login-card h3,
+.login-card .card-sub,
+.login-card p,
+.login-card .field label,
+.login-card .help-note,
+.login-card small,
+.login-card a,
+.login-card span{
+  color:#111!important;
+  text-shadow:none!important;
+}
+.login-card .field input,
+.login-card .field select{color:#111!important;}
+.login-card .btn-primary{color:#111!important;}
 </style>
 
 </head>
@@ -997,8 +1021,7 @@ function renderPasswordCell(value, key){
 
 function uid(prefix){ return prefix + "_" + Math.random().toString(36).slice(2,9); }
 
-/* ============================= STORAGE ============================= */
-const REMOTE_KEYS = ["students","teachers","attendance","feeStructure","feeRecords","reports","news","examApprovals","books","onlineClasses","graduatedStudents","marks","portalSettings","adminActivityLog","termControl"];
+/* ============================= STORAGE ============================= */const REMOTE_KEYS = ["students","teachers","attendance","feeStructure","feeRecords","reports","news","examApprovals","books","onlineClasses","graduatedStudents","marks","portalSettings","adminActivityLog","termControl"];
 const OBJECT_KEYS = new Set(["feeStructure","attendance","feeRecords","reports","examApprovals","marks","portalSettings","termControl"]);
 function defaultValueFor(k){ return OBJECT_KEYS.has(k) ? {} : []; }
 function canonicalizeTeacherRecord(t){
@@ -1497,8 +1520,7 @@ async function optimizeSavedImages(){
           holder[field]=up.url;report.moved++;report.after+=up.url.length;touched.add(keyName);
           return;
         }catch(e){
-          console.warn("Storage is not available; shrinking inside the portal instead",e);
-          report.storageReady=false;
+          console.warn("Storage is not available; shrinking inside the portal instead",e);          report.storageReady=false;
         }
       }
       if(v.startsWith("data:image/")) await shrink(holder,field,max,quality,keyName);
@@ -1997,8 +2019,7 @@ function adminFeeRecords(){
   <div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:16px;">
       <select id="admin-fee-class">${CLASSES.map(c=>`<option value="${c}" ${c===cls?"selected":""}>${esc(sessionClassLabel(c))}</option>`).join("")}</select>
-    </div>
-    ${list.length===0 ? `<div class="empty"><b>No students in ${cls}</b></div>` : list.map(s=>{
+    </div>    ${list.length===0 ? `<div class="empty"><b>No students in ${cls}</b></div>` : list.map(s=>{
       const {due,paid,balance} = feeBalance(s.id);
       const recs = DB.feeRecords[s.id]||[];
       return `
@@ -2497,8 +2518,7 @@ function studentReport(){
         <thead><tr><th>Subject</th><th>Score</th><th>Grade</th><th>Remark</th></tr></thead>
         <tbody>${(rep.subjects||[]).map(sub=>`<tr><td>${esc(sub.name)}</td><td>${esc(sub.score)}</td><td>${esc(sub.grade)}</td><td>${esc(sub.remark)}</td></tr>`).join("")}</tbody>
       </table>
-      <div style="margin-top:16px;font-size:13.5px;line-height:1.7;">
-        <div><b>Conduct:</b> ${esc(rep.conduct||"—")}</div>
+      <div style="margin-top:16px;font-size:13.5px;line-height:1.7;">        <div><b>Conduct:</b> ${esc(rep.conduct||"—")}</div>
         <div><b>Interest:</b> ${esc(rep.interest||"—")}</div>
         <div><b>Teacher's remark:</b> ${esc(rep.teacherRemark||"—")}</div>
         <div><b>Head teacher's remark:</b> ${esc(rep.headRemark||"—")}</div>
@@ -2997,8 +3017,7 @@ function openAddStudentModal(cls){
 function openAddTeacherModal(){
   uiState.showAddTeacher = true;
   renderModals();
-}
-function openManualPaymentModal(studentId){
+}function openManualPaymentModal(studentId){
   uiState.showManualPayment = studentId;
   renderModals();
 }
@@ -3497,8 +3516,7 @@ function teacherResources(){
           <div class="resource-item">
             <b>${esc(b.title)}</b>
             <div class="meta">${esc(b.className||"")} · Added by ${esc(b.teacherName||"Teacher")}${b.fileName?" · "+esc(b.fileName):""}</div>
-            <div class="row" style="margin-top:8px;">
-              <button class="btn btn-outline btn-sm" data-open-book="${b.id}">Open book</button>
+            <div class="row" style="margin-top:8px;">              <button class="btn btn-outline btn-sm" data-open-book="${b.id}">Open book</button>
               ${b.teacherId===session.teacherId ? `<button class="btn btn-danger btn-sm" data-delete-book="${b.id}">Delete</button>` : ""}
             </div>
           </div>`).join("")}
@@ -3997,8 +4015,7 @@ function teacherDetailsModal(t){
       <div class="field" style="flex:1;"><label>Date of Birth</label><input type="date" id="detail-t-dob" value="${esc(x.dob||x.dateOfBirth||"")}"></div>
       <div class="field" style="flex:1;"><label>Age</label><input type="number" id="detail-t-age" value="${esc(x.age??(x.dob||x.dateOfBirth?calculateAgeFromDob(x.dob||x.dateOfBirth):""))}" readonly placeholder="Auto-calculated"></div>
     </div>
-    <div class="field"><label>Date of Appointment</label><input type="date" id="detail-t-appointment" value="${esc(x.appointmentDate||"")}"></div>
-    <div class="field"><label>Level of Education</label><input type="text" id="detail-t-education" value="${esc(x.education||"")}" placeholder="e.g. Diploma, Degree, Master's"></div>
+    <div class="field"><label>Date of Appointment</label><input type="date" id="detail-t-appointment" value="${esc(x.appointmentDate||"")}"></div>    <div class="field"><label>Level of Education</label><input type="text" id="detail-t-education" value="${esc(x.education||"")}" placeholder="e.g. Diploma, Degree, Master's"></div>
     <div class="field"><label>Class / class group</label><select id="detail-t-classes" multiple size="6">${TEACHER_CLASS_GROUPS.map(c=>{const ex=expandTeacherClassGroup(c);const selected=ex.every(v=>(x.classes||[]).includes(v));return `<option value="${c}" ${selected?"selected":""}>${c}</option>`}).join("")}</select><p class="help-note">Subject teachers may be assigned to multiple classes. For a Form Master, select the Form Master option below and then choose Basic 7, Basic 8 or Basic 9.</p></div>
     <div class="field">
       <label>Teacher role</label>
@@ -4497,8 +4514,7 @@ attachHandlers=function(){
             payBtn.disabled=false; render();
           }
         },
-        onCancel:()=>{payBtn.disabled=false;showToast("Payment was cancelled.");}
-      });
+        onCancel:()=>{payBtn.disabled=false;showToast("Payment was cancelled.");}      });
     }catch(err){console.error(err);payBtn.disabled=false;showToast("Could not open Paystack checkout.");}
   };
 };
@@ -4997,8 +5013,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const complete=rows.filter(r=>r.subjectCount>0).length;
     return `<div class="card">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px;flex-wrap:wrap">
-        <div><h3>MARKS &amp; RESULTS</h3><p class="card-sub">Live class results from the same marks and attendance records used by the teacher portal.</p></div>
-        <div class="row"><select id="admin-results-class">${CLASSES.map(c=>`<option value="${esc(c)}" ${c===cls?"selected":""}>${esc(c)}</option>`).join("")}</select><select id="admin-results-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?"selected":""}>${esc(t)}</option>`).join("")}</select><button class="btn btn-gold btn-sm" id="generate-class-results-pdf">Generate class report PDF</button></div>
+        <div><h3>MARKS &amp; RESULTS</h3><p class="card-sub">Live class results from the same marks and attendance records used by the teacher portal.</p></div>        <div class="row"><select id="admin-results-class">${CLASSES.map(c=>`<option value="${esc(c)}" ${c===cls?"selected":""}>${esc(c)}</option>`).join("")}</select><select id="admin-results-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?"selected":""}>${esc(t)}</option>`).join("")}</select><button class="btn btn-gold btn-sm" id="generate-class-results-pdf">Generate class report PDF</button></div>
       </div>
       <div class="grid-3" style="margin-bottom:16px"><div class="stat"><div class="n">${rows.length}</div><div class="l">Students</div></div><div class="stat"><div class="n">${complete}</div><div class="l">Students with marks</div></div><div class="stat"><div class="n">${subjects.length}</div><div class="l">Subjects with marks</div></div></div>
       ${rows.length?`<div class="ledger"><table><thead><tr><th>Position</th><th>Student</th><th>Total</th><th>Average</th>${subjects.map(s=>`<th>${esc(s)}</th>`).join("")}<th>Attendance</th></tr></thead><tbody>
@@ -5497,8 +5512,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   };
 
   // The final modal submission layer must include local photo files while preserving all old fields.
-  const _enhModalAttach=attachModalHandlers;
-  attachModalHandlers=function(){
+  const _enhModalAttach=attachModalHandlers;  attachModalHandlers=function(){
     _enhModalAttach();
     const sf=document.getElementById("student-details-form");
     if(sf){
@@ -5997,8 +6011,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
 
 <style id="dlbs-home-only-design-isolation">
 /* UI appearance controls belong to the public home/landing page only. */
-#dlbs-ui-trigger{display:none!important}
-body:has(.landing) #dlbs-ui-trigger{display:flex!important}
+#dlbs-ui-trigger{display:none!important}body:has(.landing) #dlbs-ui-trigger{display:flex!important}
 body.dlbs-theme-light .landing,
 body.dlbs-theme-aurora .landing,
 body.dlbs-theme-navy .landing{isolation:isolate}
@@ -6497,7 +6510,6 @@ adminOverview = function(){
   const pendingPayments = Object.values(DB.feeRecords || {}).flat().filter(r => r && r.status === "pending").length;
   const attendanceRate = studentsOnRegister ? Math.round((presentToday / studentsOnRegister) * 100) : 0;
   const money = n => Number(n || 0).toLocaleString("en-GH", {style:"currency", currency:"GHS", maximumFractionDigits:2});
-
   return `
   <div class="card admin-dashboard-hero" style="margin-bottom:18px;background:linear-gradient(120deg,#0b2454,#124b91 58%,#1676bd);color:#fff;border:0;">
     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
@@ -6997,8 +7009,7 @@ attachHandlers=function(){
 .landing .dlbs-xmas-ornament{position:absolute;top:var(--top);left:var(--left);width:clamp(30px,4vw,54px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff2ce 0%,#d8a447 12%,#a51d2d 42%,#4b0916 100%);border:1px solid rgba(255,225,157,.72);box-shadow:inset -7px -8px 12px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.24),0 0 24px rgba(234,186,94,.18);transform:translate3d(var(--xmas-x),var(--xmas-y),20px);animation:dlbsOrnamentFloat var(--float,6s) ease-in-out infinite alternate;}
 .landing .dlbs-xmas-ornament:before{content:"";position:absolute;width:9px;height:5px;left:calc(50% - 4.5px);top:-5px;border:1px solid #e8c16e;border-radius:3px 3px 0 0;background:#b78a3d;}
 @keyframes dlbsOrnamentFloat{from{margin-top:-4px}to{margin-top:9px}}
-.landing .dlbs-xmas-snow{position:absolute;inset:-20% 0 0;opacity:.72;}
-.landing .dlbs-xmas-flake{position:absolute;top:-12px;left:var(--left);width:var(--size);height:var(--size);border-radius:50%;background:#fff8e9;box-shadow:0 0 8px rgba(255,255,255,.65);opacity:var(--opacity);animation:dlbsSnowFall var(--duration) linear var(--delay) infinite;}
+.landing .dlbs-xmas-snow{position:absolute;inset:-20% 0 0;opacity:.72;}.landing .dlbs-xmas-flake{position:absolute;top:-12px;left:var(--left);width:var(--size);height:var(--size);border-radius:50%;background:#fff8e9;box-shadow:0 0 8px rgba(255,255,255,.65);opacity:var(--opacity);animation:dlbsSnowFall var(--duration) linear var(--delay) infinite;}
 @keyframes dlbsSnowFall{0%{transform:translate3d(0,-5vh,0)}50%{transform:translate3d(24px,52vh,0)}100%{transform:translate3d(-18px,112vh,0)}}
 .landing .dlbs-xmas-tilt{position:absolute;z-index:5;right:14px;bottom:14px;pointer-events:auto;border:1px solid rgba(255,225,157,.48);border-radius:999px;padding:9px 13px;background:rgba(22,17,21,.72);color:#ffe8b2;font:600 11px/1.2 Inter,Arial,sans-serif;backdrop-filter:blur(10px);box-shadow:0 5px 18px rgba(0,0,0,.2);}
 .landing .dlbs-xmas-tilt:focus-visible{outline:2px solid #ffe8b2;outline-offset:3px}
