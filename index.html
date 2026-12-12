@@ -7131,3 +7131,140 @@ attachHandlers=function(){
   ensure();new MutationObserver(ensure).observe(document.getElementById('app')||document.body,{childList:true,subtree:true});
 })();
 </script>
+
+<style id="dlbs-festive-gift-surprise">
+.dlbs-gift-overlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(4,12,22,.78);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);overflow-y:auto}
+.dlbs-gift-overlay.is-open{display:flex;animation:dlbsOverlayIn .3s ease both}
+.dlbs-gift-dialog{position:relative;width:min(100%,560px);max-height:min(92dvh,850px);overflow:auto;text-align:center;color:#fff8e9;border:1px solid rgba(255,220,150,.58);border-radius:26px;padding:25px 22px 28px;background:radial-gradient(ellipse at 50% 0%,rgba(195,52,58,.36),transparent 48%),linear-gradient(145deg,#102c25,#3b101d 58%,#101b2c);box-shadow:0 25px 90px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.13);animation:dlbsGiftDialogIn .55s cubic-bezier(.2,.85,.25,1.2) both}
+.dlbs-gift-close{position:sticky;top:0;float:right;width:38px;height:38px;border:1px solid rgba(255,231,185,.4);border-radius:50%;background:rgba(0,0,0,.28);color:#fff;font-size:24px;line-height:1;cursor:pointer;z-index:2}
+.dlbs-gift-kicker{margin:4px 0 5px;color:#f7d88f;font-size:11px;font-weight:900;letter-spacing:2.5px;text-transform:uppercase}
+.dlbs-gift-heading{margin:0;color:#fff8e9;font-size:clamp(25px,6vw,37px);font-weight:900;line-height:1.12;text-shadow:0 3px 15px rgba(0,0,0,.35)}
+.dlbs-gift-stage{position:relative;width:min(100%,390px);height:270px;margin:4px auto 8px;display:flex;align-items:center;justify-content:center;perspective:900px;isolation:isolate}
+.dlbs-gift-halo{position:absolute;width:235px;height:235px;border-radius:50%;background:radial-gradient(circle,rgba(255,204,105,.25),rgba(210,49,55,.1) 48%,transparent 72%);animation:dlbsHaloPulse 3s ease-in-out infinite alternate}
+.dlbs-santa-art{position:absolute;left:4%;bottom:10px;width:48%;max-width:185px;filter:drop-shadow(0 15px 12px rgba(0,0,0,.35));transform-origin:50% 90%;animation:dlbsSantaBob 3.2s ease-in-out infinite}
+.dlbs-santa-art svg{display:block;width:100%;height:auto;overflow:visible}
+.dlbs-gift-art{position:absolute;right:7%;bottom:22px;width:48%;max-width:180px;transform-style:preserve-3d;filter:drop-shadow(0 18px 12px rgba(0,0,0,.35));animation:dlbsGiftFloat 3s ease-in-out infinite}
+.dlbs-gift-art svg{display:block;width:100%;height:auto;overflow:visible}
+.dlbs-gift-spark{position:absolute;width:7px;height:7px;border-radius:50%;background:#ffe7a8;box-shadow:0 0 14px 4px rgba(255,211,111,.7);animation:dlbsSpark 2s ease-in-out infinite}
+.dlbs-gift-spark.s1{top:19%;left:25%}.dlbs-gift-spark.s2{top:30%;right:17%;animation-delay:.7s}.dlbs-gift-spark.s3{bottom:22%;left:48%;animation-delay:1.2s}
+.dlbs-gift-seal{font-size:11px;letter-spacing:2px;font-weight:900;color:#f7d88f;margin:5px 0 12px}
+.dlbs-gift-message{max-width:430px;margin:0 auto;color:#fff8e9;font-size:15px;line-height:1.7}
+.dlbs-gift-date{display:inline-block;margin-top:15px;padding:10px 17px;border:1px solid rgba(255,221,153,.5);border-radius:999px;background:rgba(255,220,145,.1);color:#ffe4a8;font-weight:900;font-size:13px;letter-spacing:.8px}
+.dlbs-gift-foot{margin:14px 0 0;color:rgba(255,248,233,.72);font-size:11px}
+@keyframes dlbsOverlayIn{from{opacity:0}to{opacity:1}}
+@keyframes dlbsGiftDialogIn{from{opacity:0;transform:translateY(28px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes dlbsSantaBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-10px) rotate(2deg)}}
+@keyframes dlbsGiftFloat{0%,100%{transform:translateY(0) rotateY(-8deg) rotateZ(-2deg)}50%{transform:translateY(-9px) rotateY(8deg) rotateZ(2deg)}}
+@keyframes dlbsHaloPulse{from{transform:scale(.92);opacity:.65}to{transform:scale(1.12);opacity:1}}
+@keyframes dlbsSpark{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1.4)}}
+@media(max-width:480px){.dlbs-gift-overlay{padding:10px}.dlbs-gift-dialog{padding:18px 14px 22px;border-radius:21px}.dlbs-gift-stage{height:225px;max-width:340px}.dlbs-gift-message{font-size:14px}.dlbs-gift-date{font-size:11px;padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){.dlbs-gift-overlay.is-open,.dlbs-gift-dialog,.dlbs-santa-art,.dlbs-gift-art,.dlbs-gift-halo,.dlbs-gift-spark{animation:none!important}}
+/* Countdown cards become genuine, keyboard-accessible controls. */
+.landing .dlbs-countdown-panel{pointer-events:auto!important}
+.landing .dlbs-countdown-card{cursor:pointer;transition:transform .2s,box-shadow .2s;position:relative}
+.landing .dlbs-countdown-card:hover,.landing .dlbs-countdown-card:focus-visible{transform:translateY(-4px);box-shadow:0 12px 32px rgba(0,0,0,.38),0 0 20px rgba(245,213,140,.2);outline:2px solid #f5d58c;outline-offset:3px}
+.landing .dlbs-countdown-card:focus-visible{z-index:9}
+</style>
+<div class="dlbs-gift-overlay" id="dlbs-gift-overlay" aria-hidden="true">
+  <section class="dlbs-gift-dialog" role="dialog" aria-modal="true" aria-labelledby="dlbs-gift-heading" aria-describedby="dlbs-gift-message">
+    <button class="dlbs-gift-close" type="button" aria-label="Close gift surprise">&times;</button>
+    <div class="dlbs-gift-kicker" id="dlbs-gift-kicker">A special festive surprise</div>
+    <h2 class="dlbs-gift-heading" id="dlbs-gift-heading">A Gift Is Waiting!</h2>
+    <div class="dlbs-gift-stage" aria-hidden="true">
+      <div class="dlbs-gift-halo"></div>
+      <i class="dlbs-gift-spark s1"></i><i class="dlbs-gift-spark s2"></i><i class="dlbs-gift-spark s3"></i>
+      <div class="dlbs-santa-art">
+        <svg viewBox="0 0 190 220" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="96" cy="204" rx="62" ry="10" fill="#000" opacity=".2"/>
+          <path d="M39 116 Q26 82 49 54 Q68 26 99 29 Q136 30 151 67 L145 111Z" fill="#b51f2c" stroke="#f5d58c" stroke-width="3"/>
+          <path d="M48 66 Q71 42 103 44 Q130 46 145 73 Q119 60 98 67 Q71 77 48 66Z" fill="#fff4df"/>
+          <path d="M63 43 Q65 8 111 10 Q151 13 151 48 Q130 37 115 45 Q87 55 63 43Z" fill="#c51f31" stroke="#f5d58c" stroke-width="3"/>
+          <path d="M62 42 Q99 58 151 46" fill="none" stroke="#fff4df" stroke-width="13" stroke-linecap="round"/>
+          <circle cx="151" cy="17" r="13" fill="#fff4df" stroke="#e7c987" stroke-width="3"/>
+          <ellipse cx="99" cy="91" rx="49" ry="47" fill="#f0b98f"/>
+          <path d="M51 88 Q47 56 91 47 Q134 42 148 78 Q129 63 111 70 Q79 81 51 88Z" fill="#fff4df"/>
+          <ellipse cx="82" cy="91" rx="5" ry="7" fill="#38251f"/><ellipse cx="119" cy="91" rx="5" ry="7" fill="#38251f"/>
+          <path d="M92 107 Q100 114 108 106" fill="none" stroke="#9e3b36" stroke-width="3" stroke-linecap="round"/>
+          <ellipse cx="100" cy="125" rx="48" ry="38" fill="#fff4df"/>
+          <path d="M54 116 Q75 130 100 127 Q128 128 146 113 Q143 153 100 161 Q61 153 54 116Z" fill="#fff4df"/>
+          <path d="M45 160 Q95 143 150 160 L164 204 Q100 220 30 204Z" fill="#b51f2c" stroke="#f5d58c" stroke-width="3"/>
+          <path d="M45 161 Q98 177 151 161" fill="none" stroke="#fff4df" stroke-width="10"/>
+          <circle cx="100" cy="179" r="6" fill="#f5d58c"/>
+          <path d="M30 202 Q18 208 20 216 L74 216 Q78 207 65 202Z M130 202 Q118 208 120 216 L174 216 Q178 207 165 202Z" fill="#29252a"/>
+        </svg>
+      </div>
+      <div class="dlbs-gift-art">
+        <svg viewBox="0 0 190 190" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="95" cy="177" rx="79" ry="10" fill="#000" opacity=".22"/>
+          <path d="M24 74 L95 48 L166 74 L166 153 L95 179 L24 153Z" fill="#9c1728" stroke="#f5d58c" stroke-width="3"/>
+          <path d="M24 74 L95 99 L166 74" fill="none" stroke="#e9b95e" stroke-width="3"/>
+          <path d="M83 91 L107 99 L107 174 L83 166Z" fill="#f1ca71"/>
+          <path d="M24 74 L83 91 L83 166 L24 153Z" fill="#b82031"/>
+          <path d="M107 99 L166 74 L166 153 L107 174Z" fill="#761323"/>
+          <path d="M15 68 L95 39 L175 68 L95 98Z" fill="#d52c3d" stroke="#f8dfa0" stroke-width="3"/>
+          <path d="M83 43 Q45 5 39 37 Q36 57 89 75 Q92 47 83 43Z" fill="#f3cd76" stroke="#fff0bd" stroke-width="3"/>
+          <path d="M107 43 Q145 5 151 37 Q154 57 101 75 Q98 47 107 43Z" fill="#f3cd76" stroke="#fff0bd" stroke-width="3"/>
+          <path d="M91 44 Q95 31 100 44 L108 90 L95 99 L82 90Z" fill="#e8b34f"/>
+          <circle cx="95" cy="89" r="15" fill="#f9df9a" stroke="#fff2c8" stroke-width="3"/>
+          <circle cx="95" cy="89" r="8" fill="#a91b2b"/>
+          <path d="M91 85 L99 93 M99 85 L91 93" stroke="#f9df9a" stroke-width="2"/>
+        </svg>
+      </div>
+    </div>
+    <div class="dlbs-gift-seal">SEALED WITH LOVE • DO NOT OPEN YET</div>
+    <p class="dlbs-gift-message" id="dlbs-gift-message">A special gift is waiting for you. It will be opened on the celebration date!</p>
+    <div class="dlbs-gift-date" id="dlbs-gift-date">25 DECEMBER 2026</div>
+    <p class="dlbs-gift-foot">A little patience makes the celebration even sweeter.</p>
+  </section>
+</div>
+<script id="dlbs-festive-gift-surprise-script">
+(()=>{
+  const overlay=document.getElementById('dlbs-gift-overlay');
+  if(!overlay||overlay.dataset.ready==='1')return;
+  overlay.dataset.ready='1';
+  const close=overlay.querySelector('.dlbs-gift-close');
+  const heading=document.getElementById('dlbs-gift-heading');
+  const kicker=document.getElementById('dlbs-gift-kicker');
+  const message=document.getElementById('dlbs-gift-message');
+  const date=document.getElementById('dlbs-gift-date');
+  let lastFocus=null;
+  const gifts={
+    Christmas:{heading:'A Christmas Gift Is Waiting!',kicker:'A little Christmas magic',message:'Santa has brought a special gift and sealed it with love! The gift box will remain closed until Christmas Day. Come back on the expected date to celebrate and open the surprise. Merry Christmas from Bole DLBS!',date:'25 DECEMBER 2026'},
+    'New Year':{heading:'Your New Year Gift Is Waiting!',kicker:'A brand-new year of possibilities',message:'A special New Year gift is waiting inside this sealed box! Keep the ribbon tied and the seal unbroken. The gift will be opened on New Year’s Day as we welcome a fresh year together. Happy New Year from Bole DLBS!',date:'1 JANUARY 2027'}
+  };
+  function openGift(name,trigger){
+    const gift=gifts[name];if(!gift)return;
+    lastFocus=trigger||document.activeElement;
+    heading.textContent=gift.heading;kicker.textContent=gift.kicker;message.textContent=gift.message;date.textContent=gift.date;
+    overlay.classList.add('is-open');overlay.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
+    close.focus();
+  }
+  function closeGift(){
+    overlay.classList.remove('is-open');overlay.setAttribute('aria-hidden','true');document.body.style.overflow='';
+    if(lastFocus&&lastFocus.isConnected)lastFocus.focus();
+  }
+  close.addEventListener('click',closeGift);
+  overlay.addEventListener('click',e=>{if(e.target===overlay)closeGift()});
+  document.addEventListener('keydown',e=>{
+    if(!overlay.classList.contains('is-open'))return;
+    if(e.key==='Escape'){closeGift();return}
+    if(e.key==='Tab'){
+      const focusable=[close];
+      if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable[0].focus()}
+    }
+  });
+  function makeCardsClickable(){
+    document.querySelectorAll('.landing .dlbs-countdown-card').forEach((card,index)=>{
+      if(card.dataset.giftReady==='1')return;
+      card.dataset.giftReady='1';
+      const name=card.querySelector('.dlbs-countdown-title')?.textContent?.trim()|| (index===0?'Christmas':'New Year');
+      card.setAttribute('role','button');card.setAttribute('tabindex','0');
+      card.setAttribute('aria-label',name+' countdown. Open the festive gift surprise.');
+      card.addEventListener('click',()=>openGift(name,card));
+      card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openGift(name,card)}});
+    });
+  }
+  makeCardsClickable();
+  new MutationObserver(makeCardsClickable).observe(document.getElementById('app')||document.body,{childList:true,subtree:true});
+})();
+</script>
