@@ -622,6 +622,244 @@ body.dlbs-theme-navy.dlbs-photo-bg{background-image:linear-gradient(120deg,rgba(
 .assignment-label{font-weight:700;margin-right:5px}
 .assignment-unassigned{padding:8px;border:1px dashed var(--line);border-radius:8px}
 </style>
+
+<style id="dlbs-royal-3d-glass-login">
+/* ROYAL 3D GLASS — login screens only */
+.center-wrap{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:100vh;
+  padding:clamp(18px,4vw,42px);
+  align-items:center!important;
+  background-color:#07152d;
+  background-image:
+    radial-gradient(ellipse at 18% 15%,rgba(56,119,190,.34),transparent 42%),
+    radial-gradient(ellipse at 85% 82%,rgba(207,163,72,.19),transparent 40%),
+    linear-gradient(135deg,rgba(3,12,29,.76),rgba(9,28,57,.48)),
+    var(--dlbs-portal-bg),var(--dlbs-login-bg);
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+}
+.center-wrap::before,
+.center-wrap::after{
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  z-index:-1;
+  border-radius:50%;
+  filter:blur(1px);
+}
+.center-wrap::before{
+  width:min(62vw,580px);height:min(62vw,580px);
+  top:-28%;right:-15%;
+  border:1px solid rgba(233,194,111,.25);
+  box-shadow:0 0 0 22px rgba(233,194,111,.025),0 0 90px rgba(70,139,214,.16);
+  animation:royalOrbit 22s linear infinite;
+}
+.center-wrap::after{
+  width:min(48vw,420px);height:min(48vw,420px);
+  bottom:-28%;left:-12%;
+  border:1px solid rgba(145,190,236,.20);
+  box-shadow:0 0 0 18px rgba(145,190,236,.025),0 0 85px rgba(145,190,236,.12);
+  animation:royalOrbit 28s linear infinite reverse;
+}
+.login-card{
+  position:relative;
+  isolation:isolate;
+  width:min(100%,460px);
+  max-width:460px;
+  padding:clamp(27px,4vw,40px);
+  overflow:hidden;
+  color:#f4f7fc;
+  border:1px solid rgba(236,203,137,.62);
+  border-radius:24px;
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.19),rgba(255,255,255,.055) 38%,rgba(7,23,49,.73)),
+    linear-gradient(135deg,rgba(20,48,85,.92),rgba(5,18,40,.94));
+  -webkit-backdrop-filter:blur(22px) saturate(145%);
+  backdrop-filter:blur(22px) saturate(145%);
+  box-shadow:
+    0 28px 75px rgba(0,0,0,.48),
+    inset 0 1px 0 rgba(255,255,255,.32),
+    inset 0 -1px 0 rgba(236,203,137,.20),
+    0 0 0 1px rgba(255,255,255,.06);
+  animation:royalCardEnter .75s cubic-bezier(.2,.8,.2,1) both,royalCardFloat 7s ease-in-out 1s infinite;
+}
+.login-card::before{
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:3px;
+  background:linear-gradient(90deg,transparent,#f4d58f 18%,#fff2ca 50%,#c08d37 82%,transparent);
+  opacity:.95;
+}
+.login-card::after{
+  content:"";
+  position:absolute;
+  width:190px;height:190px;
+  top:-112px;right:-72px;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.18),rgba(255,255,255,0) 70%);
+  pointer-events:none;
+}
+.login-logo{
+  position:relative;
+  z-index:1;
+  width:94px;height:94px;
+  padding:7px;
+  margin:0 auto 19px;
+  object-fit:contain;
+  border-radius:50%;
+  border:2px solid #e5c27c;
+  background:linear-gradient(145deg,#fff,#e9edf4);
+  box-shadow:0 0 0 6px rgba(229,194,124,.12),0 10px 28px rgba(0,0,0,.32),inset 0 2px 5px rgba(255,255,255,.9);
+}
+.login-card .eyebrow{
+  color:#f0ce86;
+  text-align:center;
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:2px;
+  margin-bottom:9px;
+}
+.login-card h2{
+  color:#fff;
+  text-align:center;
+  font-size:clamp(25px,4vw,30px);
+  line-height:1.15;
+  margin:0 0 23px;
+  text-shadow:0 3px 16px rgba(0,0,0,.35);
+}
+.login-card .card-sub{
+  color:rgba(235,242,252,.78);
+  font-size:12.5px;
+  line-height:1.6;
+  text-align:center;
+  margin:-10px 0 20px;
+}
+.login-card .field{margin-bottom:17px;}
+.login-card .field label{
+  color:#e8d8b6;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.25px;
+  margin:0 0 7px 2px;
+}
+.login-card .field input,
+.login-card .field select{
+  width:100%;
+  min-height:49px;
+  padding:12px 14px;
+  color:#142744;
+  background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(239,244,251,.96));
+  border:1px solid rgba(223,198,151,.72);
+  border-radius:11px;
+  font-size:14px;
+  box-shadow:inset 0 2px 4px rgba(18,37,65,.07),0 3px 10px rgba(0,0,0,.10);
+  transition:border-color .2s,box-shadow .2s,transform .2s;
+}
+.login-card .field input::placeholder{color:#8793a5;}
+.login-card .field input:focus,
+.login-card .field select:focus{
+  outline:none;
+  border-color:#f1cf88;
+  box-shadow:0 0 0 3px rgba(241,207,136,.22),0 5px 16px rgba(0,0,0,.14),inset 0 2px 4px rgba(18,37,65,.05);
+  transform:translateY(-1px);
+}
+.login-card .btn-primary{
+  position:relative;
+  overflow:hidden;
+  min-height:51px;
+  margin-top:5px;
+  border:1px solid rgba(255,235,187,.65);
+  border-radius:12px;
+  color:#142744;
+  font-weight:800;
+  letter-spacing:.45px;
+  text-transform:uppercase;
+  background:linear-gradient(135deg,#f8e5b5 0%,#d5aa5b 45%,#f3d994 100%);
+  box-shadow:0 8px 0 #805b24,0 13px 25px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.85);
+  transition:transform .18s,box-shadow .18s,filter .18s;
+}
+.login-card .btn-primary::after{
+  content:"";
+  position:absolute;
+  top:-80%;left:-35%;
+  width:28%;height:260%;
+  transform:rotate(25deg);
+  background:rgba(255,255,255,.38);
+  transition:left .55s ease;
+}
+.login-card .btn-primary:hover{
+  filter:brightness(1.06);
+  transform:translateY(-2px);
+  box-shadow:0 10px 0 #805b24,0 17px 30px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.9);
+}
+.login-card .btn-primary:hover::after{left:120%;}
+.login-card .btn-primary:active{
+  transform:translateY(4px);
+  box-shadow:0 3px 0 #805b24,0 7px 14px rgba(0,0,0,.25);
+}
+.login-card .password-eye{
+  border:1px solid #c8ad77!important;
+  border-radius:8px!important;
+  color:#183252!important;
+  background:#f5e8c9!important;
+}
+.login-card .help-note{
+  color:rgba(235,242,252,.72);
+  font-size:11.5px;
+  line-height:1.55;
+  text-align:center;
+}
+.login-card .back-link{
+  display:block;
+  margin:20px auto 0;
+  color:#f0d394;
+  text-decoration:none;
+  font-weight:700;
+  transition:color .2s,transform .2s;
+}
+.login-card .back-link:hover{color:#fff;transform:translateY(-1px);}
+.login-card .error-msg,
+.login-card .lockout-box{
+  border-radius:10px;
+  box-shadow:0 5px 16px rgba(0,0,0,.12);
+}
+@keyframes royalCardEnter{
+  from{opacity:0;transform:translateY(24px) scale(.965);}
+  to{opacity:1;transform:translateY(0) scale(1);}
+}
+@keyframes royalCardFloat{
+  0%,100%{translate:0 0;}
+  50%{translate:0 -5px;}
+}
+@keyframes royalOrbit{to{transform:rotate(360deg);}}
+@media(max-width:600px){
+  .center-wrap{
+    min-height:100dvh;
+    align-items:center!important;
+    padding:22px 13px!important;
+    background-attachment:scroll;
+  }
+  .login-card{
+    width:100%!important;
+    max-width:460px!important;
+    margin:0 auto!important;
+    padding:27px 19px!important;
+    border-radius:21px;
+  }
+  .login-logo{width:82px;height:82px;}
+  .login-card h2{font-size:25px!important;}
+}
+@media(prefers-reduced-motion:reduce){
+  .login-card,.center-wrap::before,.center-wrap::after{animation:none!important;}
+  .login-card .btn-primary,.login-card .field input,.login-card .field select{transition:none!important;}
+}
+</style>
+
 </head>
 <body>
 <div id="app"></div>
@@ -6714,6 +6952,92 @@ attachHandlers=function(){
 }
 </style>
 
+
+
+<!-- BOLE DLBS CHRISTMAS ELEGANCE — landing background only; no portal/backend changes. -->
+<style id="dlbs-christmas-elegance">
+/* Main-page school name: bright white for clear contrast against the Christmas background. */
+.landing > h1{
+  color:#FFFFFF!important;
+  text-shadow:0 2px 4px rgba(0,0,0,.55),0 0 18px rgba(255,255,255,.16)!important;
+}
+.landing{
+  --xmas-red:#650d1d;--xmas-green:#082d20;--xmas-gold:#f5cf78;
+  position:relative!important;isolation:isolate!important;overflow:hidden!important;
+  background:
+    radial-gradient(ellipse at 50% 8%,rgba(190,44,55,.38),transparent 48%),
+    radial-gradient(ellipse at 8% 90%,rgba(18,105,65,.42),transparent 42%),
+    radial-gradient(ellipse at 92% 85%,rgba(172,117,35,.18),transparent 38%),
+    linear-gradient(135deg,#160d19 0%,#4b0d1b 36%,#092b20 72%,#071b18 100%)!important;
+  background-attachment:scroll!important;
+  perspective:1100px;
+  --xmas-x:0px;--xmas-y:0px;
+}
+.landing::before{
+  z-index:0!important;opacity:.25!important;pointer-events:none!important;
+  background-image:radial-gradient(rgba(255,224,158,.32) .8px,transparent .8px)!important;
+  background-size:34px 34px!important;
+  transform:translate3d(calc(var(--xmas-x)*-.12),calc(var(--xmas-y)*-.12),0)!important;
+}
+.landing::after{
+  z-index:0!important;pointer-events:none!important;
+  width:min(90vw,1100px)!important;height:min(90vw,1100px)!important;top:-34%!important;
+  background:radial-gradient(circle,rgba(225,50,63,.20),rgba(217,166,72,.09) 38%,transparent 70%)!important;
+  filter:blur(18px)!important;
+  transform:translate3d(calc(-50% + var(--xmas-x)*-.18),calc(var(--xmas-y)*-.14),0)!important;
+  animation:dlbsXmasGlow 10s ease-in-out infinite alternate!important;
+}
+@keyframes dlbsXmasGlow{from{opacity:.55}to{opacity:1}}
+.landing .dlbs-xmas-scene{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none;transform-style:preserve-3d;}
+.landing>.crest,.landing>h1,.landing>.sub,.landing>.role-grid,.landing>.social-links{position:relative;z-index:3;}
+.landing .dlbs-xmas-garland{position:absolute;left:-4%;right:-4%;top:0;height:clamp(74px,12vw,130px);border-bottom:2px solid rgba(245,207,120,.42);border-radius:0 0 50% 50%;filter:drop-shadow(0 5px 9px rgba(0,0,0,.3));transform:translate3d(calc(var(--xmas-x)*-.22),calc(var(--xmas-y)*-.12),28px);}
+.landing .dlbs-xmas-garland:before{content:"";position:absolute;left:0;right:0;top:0;height:100%;border-bottom:5px solid #17472f;border-radius:0 0 50% 50%;box-shadow:0 8px 18px rgba(0,0,0,.18);}
+.landing .dlbs-xmas-bulb{position:absolute;top:clamp(26px,5vw,56px);width:9px;height:13px;border-radius:50% 50% 45% 45%;background:var(--bulb);box-shadow:0 0 8px 3px var(--bulb),0 0 22px 5px color-mix(in srgb,var(--bulb),transparent 45%);animation:dlbsBulbGlow var(--speed,2.4s) ease-in-out infinite alternate;}
+@keyframes dlbsBulbGlow{from{opacity:.48;filter:brightness(.8)}to{opacity:1;filter:brightness(1.45)}}
+.landing .dlbs-xmas-ornament{position:absolute;top:var(--top);left:var(--left);width:clamp(30px,4vw,54px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff2ce 0%,#d8a447 12%,#a51d2d 42%,#4b0916 100%);border:1px solid rgba(255,225,157,.72);box-shadow:inset -7px -8px 12px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.24),0 0 24px rgba(234,186,94,.18);transform:translate3d(var(--xmas-x),var(--xmas-y),20px);animation:dlbsOrnamentFloat var(--float,6s) ease-in-out infinite alternate;}
+.landing .dlbs-xmas-ornament:before{content:"";position:absolute;width:9px;height:5px;left:calc(50% - 4.5px);top:-5px;border:1px solid #e8c16e;border-radius:3px 3px 0 0;background:#b78a3d;}
+@keyframes dlbsOrnamentFloat{from{margin-top:-4px}to{margin-top:9px}}
+.landing .dlbs-xmas-snow{position:absolute;inset:-20% 0 0;opacity:.72;}
+.landing .dlbs-xmas-flake{position:absolute;top:-12px;left:var(--left);width:var(--size);height:var(--size);border-radius:50%;background:#fff8e9;box-shadow:0 0 8px rgba(255,255,255,.65);opacity:var(--opacity);animation:dlbsSnowFall var(--duration) linear var(--delay) infinite;}
+@keyframes dlbsSnowFall{0%{transform:translate3d(0,-5vh,0)}50%{transform:translate3d(24px,52vh,0)}100%{transform:translate3d(-18px,112vh,0)}}
+.landing .dlbs-xmas-tilt{position:absolute;z-index:5;right:14px;bottom:14px;pointer-events:auto;border:1px solid rgba(255,225,157,.48);border-radius:999px;padding:9px 13px;background:rgba(22,17,21,.72);color:#ffe8b2;font:600 11px/1.2 Inter,Arial,sans-serif;backdrop-filter:blur(10px);box-shadow:0 5px 18px rgba(0,0,0,.2);}
+.landing .dlbs-xmas-tilt:focus-visible{outline:2px solid #ffe8b2;outline-offset:3px}
+@media(max-width:600px){.landing .dlbs-xmas-garland{height:78px}.landing .dlbs-xmas-ornament{width:30px}.landing .dlbs-xmas-tilt{bottom:8px;right:8px;padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){.landing .dlbs-xmas-scene *,.landing::after{animation:none!important;transition:none!important}.landing .dlbs-xmas-flake{display:none!important}}
+</style>
+<script id="dlbs-christmas-elegance-motion">
+(()=>{
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let activeLanding=null,orientationEnabled=false;
+  function build(landing){
+    if(!landing||landing.dataset.xmasReady==='1')return;
+    landing.dataset.xmasReady='1';
+    const scene=document.createElement('div');scene.className='dlbs-xmas-scene';scene.setAttribute('aria-hidden','true');
+    const garland=document.createElement('div');garland.className='dlbs-xmas-garland';scene.appendChild(garland);
+    const bulbColors=['#ff5555','#ffd36a','#7be5a4','#f4f0d0','#6dbdff','#ff9c55','#f4d56d','#ff626f','#83e2b1'];
+    bulbColors.forEach((color,i)=>{const b=document.createElement('i');b.className='dlbs-xmas-bulb';b.style.left=(5+i*11.2)+'%';b.style.setProperty('--bulb',color);b.style.setProperty('--speed',(1.7+(i%4)*.55)+'s');garland.appendChild(b)});
+    [[7,25,1.1],[86,21,.8],[16,72,.55],[91,68,.65],[72,88,.42]].forEach(([left,top,depth],i)=>{const o=document.createElement('i');o.className='dlbs-xmas-ornament';o.style.setProperty('--left',left+'%');o.style.setProperty('--top',top+'%');o.style.setProperty('--depth',depth+'px');o.style.setProperty('--float',(5+i*.8)+'s');o.style.setProperty('--xmas-depth',depth);scene.appendChild(o)});
+    const snow=document.createElement('div');snow.className='dlbs-xmas-snow';
+    if(!reduce){for(let i=0;i<34;i++){const f=document.createElement('i');f.className='dlbs-xmas-flake';f.style.setProperty('--left',(Math.random()*100)+'%');f.style.setProperty('--size',(2+Math.random()*4)+'px');f.style.setProperty('--opacity',(0.25+Math.random()*.6));f.style.setProperty('--duration',(9+Math.random()*13)+'s');f.style.setProperty('--delay',(-Math.random()*20)+'s');snow.appendChild(f)}}
+    scene.appendChild(snow);landing.prepend(scene);
+    const tilt=document.createElement('button');tilt.type='button';tilt.className='dlbs-xmas-tilt';tilt.textContent='Enable 3D tilt';tilt.hidden=!(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function');landing.appendChild(tilt);
+    const apply=(x,y)=>{landing.style.setProperty('--xmas-x',(x*22).toFixed(1)+'px');landing.style.setProperty('--xmas-y',(y*18).toFixed(1)+'px')};
+    if(!reduce){
+      landing.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const r=landing.getBoundingClientRect();apply((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)},{passive:true});
+      landing.addEventListener('pointerleave',()=>apply(0,0),{passive:true});
+    }
+    tilt.addEventListener('click',async()=>{
+      try{const result=await DeviceOrientationEvent.requestPermission();if(result!=='granted')return;startOrientation();tilt.textContent='3D tilt enabled';tilt.disabled=true}catch(_){tilt.textContent='Tilt unavailable';}
+    });
+    activeLanding=landing;
+  }
+  function startOrientation(){if(orientationEnabled||reduce)return;orientationEnabled=true;window.addEventListener('deviceorientation',e=>{if(!activeLanding||!activeLanding.isConnected)return;const x=Math.max(-1,Math.min(1,(e.gamma||0)/35));const y=Math.max(-1,Math.min(1,(e.beta||0)/55));activeLanding.style.setProperty('--xmas-x',(x*20).toFixed(1)+'px');activeLanding.style.setProperty('--xmas-y',(y*16).toFixed(1)+'px')},{passive:true});}
+  function scan(){const landing=document.querySelector('.landing');if(landing){if(activeLanding!==landing)activeLanding=null;build(landing)}else activeLanding=null;}
+  scan();new MutationObserver(scan).observe(document.getElementById('app')||document.body,{childList:true,subtree:true});
+  if(!reduce&&typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission!=='function')startOrientation();
+})();
+</script>
+
 </body>
 </html>
 <style id="remove-dlbs-ui-settings-tab">#dlbs-ui-trigger,.dlbs-ui-trigger{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
@@ -6740,4 +7064,39 @@ attachHandlers=function(){
 }
 </style>
 
-
+<style id="dlbs-festive-countdowns">
+.landing .dlbs-countdown-panel{position:absolute;left:clamp(10px,2.2vw,26px);bottom:clamp(10px,2vw,22px);z-index:8;display:flex;gap:9px;max-width:calc(100% - 20px);pointer-events:none;font-family:Inter,Arial,sans-serif;}
+.landing .dlbs-countdown-card{min-width:145px;padding:10px 12px;border:1px solid rgba(255,224,163,.48);border-radius:13px;background:linear-gradient(145deg,rgba(15,30,25,.88),rgba(75,12,27,.88));color:#fff8e8;box-shadow:0 8px 26px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.12);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
+.landing .dlbs-countdown-title{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#f5d58c;font-weight:800;margin-bottom:5px;}
+.landing .dlbs-countdown-time{font-family:'IBM Plex Mono',Consolas,monospace;font-size:clamp(14px,1.7vw,19px);font-weight:700;letter-spacing:.2px;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 0 12px rgba(255,218,139,.2);}
+.landing .dlbs-countdown-caption{font-size:9px;color:rgba(255,248,232,.72);margin-top:4px;letter-spacing:.3px;}
+@media(max-width:600px){.landing .dlbs-countdown-panel{left:8px;bottom:8px;gap:6px}.landing .dlbs-countdown-card{min-width:0;padding:8px 9px;border-radius:10px}.landing .dlbs-countdown-title{font-size:8px;letter-spacing:1px}.landing .dlbs-countdown-time{font-size:13px}.landing .dlbs-countdown-caption{font-size:8px}}
+@media(max-width:350px){.landing .dlbs-countdown-panel{gap:4px}.landing .dlbs-countdown-card{padding:7px 6px}.landing .dlbs-countdown-time{font-size:11px}}
+@media(prefers-reduced-motion:no-preference){.landing .dlbs-countdown-card{animation:dlbsCountdownGlow 4s ease-in-out infinite alternate}@keyframes dlbsCountdownGlow{from{box-shadow:0 8px 22px rgba(0,0,0,.24),0 0 0 rgba(245,213,140,0)}to{box-shadow:0 8px 26px rgba(0,0,0,.3),0 0 18px rgba(245,213,140,.13)}}}
+</style>
+<script id="dlbs-festive-countdowns-script">
+(()=>{
+  const targets=[{name:'Christmas',date:[2026,11,25],caption:'25 DECEMBER 2026'},{name:'New Year',date:[2027,0,1],caption:'1 JANUARY 2027'}];
+  let timer=null, current=null;
+  const pad=n=>String(n).padStart(2,'0');
+  function format(target,now){
+    const end=new Date(target.date[0],target.date[1],target.date[2],0,0,0,0);
+    let ms=Math.max(0,end-now);const days=Math.floor(ms/86400000);ms%=86400000;
+    const hours=Math.floor(ms/3600000);ms%=3600000;
+    const mins=Math.floor(ms/60000);ms%=60000;const secs=Math.floor(ms/1000);
+    return {text:`${days}d ${pad(hours)}:${pad(mins)}:${pad(secs)}`,done:now>=end};
+  }
+  function ensure(){
+    const landing=document.querySelector('.landing');
+    if(!landing){if(timer){clearInterval(timer);timer=null}current=null;return}
+    if(landing.querySelector('.dlbs-countdown-panel')){current=landing;return}
+    if(current!==landing&&timer){clearInterval(timer);timer=null}
+    const panel=document.createElement('div');panel.className='dlbs-countdown-panel';panel.setAttribute('aria-label','Christmas and New Year countdowns');
+    targets.forEach((target,i)=>{const card=document.createElement('section');card.className='dlbs-countdown-card';card.innerHTML=`<div class="dlbs-countdown-title">${target.name}</div><div class="dlbs-countdown-time" data-countdown="${i}">Loading…</div><div class="dlbs-countdown-caption">${target.caption}</div>`;panel.appendChild(card)});
+    landing.appendChild(panel);current=landing;update();
+    if(!timer)timer=setInterval(update,1000);
+  }
+  function update(){if(!current||!current.isConnected)return;const now=new Date();targets.forEach((target,i)=>{const el=current.querySelector(`[data-countdown="${i}"]`);if(!el)return;const result=format(target,now);el.textContent=result.done?'00d 00:00:00':result.text;const caption=el.parentElement.querySelector('.dlbs-countdown-caption');if(result.done)caption.textContent=target.name==='Christmas'?'MERRY CHRISTMAS!':'HAPPY NEW YEAR!';});}
+  ensure();new MutationObserver(ensure).observe(document.getElementById('app')||document.body,{childList:true,subtree:true});
+})();
+</script>
