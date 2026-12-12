@@ -7157,6 +7157,8 @@ attachHandlers=function(){
 @keyframes dlbsGiftFloat{0%,100%{transform:translateY(0) rotateY(-8deg) rotateZ(-2deg)}50%{transform:translateY(-9px) rotateY(8deg) rotateZ(2deg)}}
 @keyframes dlbsHaloPulse{from{transform:scale(.92);opacity:.65}to{transform:scale(1.12);opacity:1}}
 @keyframes dlbsSpark{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1.4)}}
+.dlbs-gift-open-button{display:none;margin:15px auto 0;padding:14px 28px;border:1px solid #ffe7a8;border-radius:999px;background:linear-gradient(135deg,#ffe7a8,#dba94d);color:#32151b;font-size:15px;font-weight:950;letter-spacing:.5px;box-shadow:0 8px 24px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.8);cursor:pointer;transition:transform .2s,filter .2s}.dlbs-gift-open-button:hover{transform:translateY(-3px) scale(1.03);filter:brightness(1.08)}.dlbs-gift-open-button:focus-visible{outline:3px solid #fff;outline-offset:4px}.dlbs-gift-stage.is-opening .dlbs-gift-art{animation:dlbsGiftReveal .95s cubic-bezier(.2,.8,.2,1) both}.dlbs-gift-stage.is-opening .dlbs-gift-lid{transform-box:fill-box;transform-origin:50% 100%;animation:dlbsLidOpen .95s cubic-bezier(.2,.8,.2,1) both}.dlbs-gift-stage.is-opening .dlbs-gift-halo{animation:dlbsHaloBurst 1.4s ease-out both}.dlbs-gift-stage.is-opening .dlbs-santa-art{animation:dlbsSantaCelebrate .8s ease-in-out 2}.dlbs-gift-confetti{position:absolute;z-index:5;top:38%;left:50%;width:9px;height:13px;border-radius:2px;pointer-events:none;animation:dlbsConfettiFall 1.8s cubic-bezier(.15,.65,.35,1) forwards}.dlbs-gift-stage.is-opened .dlbs-gift-art{animation:dlbsGiftFloat 3s ease-in-out infinite}.dlbs-gift-dialog.is-revealed .dlbs-gift-seal,.dlbs-gift-dialog.is-revealed .dlbs-gift-open-button{display:none}.dlbs-gift-dialog.is-revealed .dlbs-gift-heading{color:#ffe5a4}.dlbs-gift-dialog.is-revealed .dlbs-gift-message{font-size:16px}
+@keyframes dlbsGiftReveal{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-20px) scale(1.08)}100%{transform:translateY(0) scale(1)}}@keyframes dlbsLidOpen{0%{transform:rotateX(0) translateY(0)}100%{transform:rotateX(-125deg) translateY(-23px)}}@keyframes dlbsHaloBurst{0%{transform:scale(.8);opacity:.3}55%{transform:scale(1.55);opacity:1}100%{transform:scale(1.2);opacity:.8}}@keyframes dlbsSantaCelebrate{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-16px) rotate(-7deg)}70%{transform:translateY(-5px) rotate(7deg)}}@keyframes dlbsConfettiFall{0%{opacity:1;transform:translate(0,0) rotate(0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--spin)) scale(.65)}}
 @media(max-width:480px){.dlbs-gift-overlay{padding:10px}.dlbs-gift-dialog{padding:18px 14px 22px;border-radius:21px}.dlbs-gift-stage{height:225px;max-width:340px}.dlbs-gift-message{font-size:14px}.dlbs-gift-date{font-size:11px;padding:9px 12px}}
 @media(prefers-reduced-motion:reduce){.dlbs-gift-overlay.is-open,.dlbs-gift-dialog,.dlbs-santa-art,.dlbs-gift-art,.dlbs-gift-halo,.dlbs-gift-spark{animation:none!important}}
 /* Countdown cards become genuine, keyboard-accessible controls. */
@@ -7201,7 +7203,7 @@ attachHandlers=function(){
           <path d="M83 91 L107 99 L107 174 L83 166Z" fill="#f1ca71"/>
           <path d="M24 74 L83 91 L83 166 L24 153Z" fill="#b82031"/>
           <path d="M107 99 L166 74 L166 153 L107 174Z" fill="#761323"/>
-          <path d="M15 68 L95 39 L175 68 L95 98Z" fill="#d52c3d" stroke="#f8dfa0" stroke-width="3"/>
+          <path class="dlbs-gift-lid" d="M15 68 L95 39 L175 68 L95 98Z" fill="#d52c3d" stroke="#f8dfa0" stroke-width="3"/>
           <path d="M83 43 Q45 5 39 37 Q36 57 89 75 Q92 47 83 43Z" fill="#f3cd76" stroke="#fff0bd" stroke-width="3"/>
           <path d="M107 43 Q145 5 151 37 Q154 57 101 75 Q98 47 107 43Z" fill="#f3cd76" stroke="#fff0bd" stroke-width="3"/>
           <path d="M91 44 Q95 31 100 44 L108 90 L95 99 L82 90Z" fill="#e8b34f"/>
@@ -7214,6 +7216,7 @@ attachHandlers=function(){
     <div class="dlbs-gift-seal">SEALED WITH LOVE • DO NOT OPEN YET</div>
     <p class="dlbs-gift-message" id="dlbs-gift-message">A special gift is waiting for you. It will be opened on the celebration date!</p>
     <div class="dlbs-gift-date" id="dlbs-gift-date">25 DECEMBER 2026</div>
+    <button class="dlbs-gift-open-button" id="dlbs-gift-open-button" type="button">Open Your Gift</button>
     <p class="dlbs-gift-foot">A little patience makes the celebration even sweeter.</p>
   </section>
 </div>
@@ -7223,41 +7226,106 @@ attachHandlers=function(){
   if(!overlay||overlay.dataset.ready==='1')return;
   overlay.dataset.ready='1';
   const close=overlay.querySelector('.dlbs-gift-close');
+  const dialog=overlay.querySelector('.dlbs-gift-dialog');
   const heading=document.getElementById('dlbs-gift-heading');
   const kicker=document.getElementById('dlbs-gift-kicker');
   const message=document.getElementById('dlbs-gift-message');
   const date=document.getElementById('dlbs-gift-date');
-  let lastFocus=null;
+  const stage=overlay.querySelector('.dlbs-gift-stage');
+  const openButton=document.getElementById('dlbs-gift-open-button');
+  let lastFocus=null,unlockTimer=null;
   const gifts={
-    Christmas:{heading:'A Christmas Gift Is Waiting!',kicker:'A little Christmas magic',message:'Santa has brought a special gift and sealed it with love! The gift box will remain closed until Christmas Day. Come back on the expected date to celebrate and open the surprise. Merry Christmas from Bole DLBS!',date:'25 DECEMBER 2026'},
-    'New Year':{heading:'Your New Year Gift Is Waiting!',kicker:'A brand-new year of possibilities',message:'A special New Year gift is waiting inside this sealed box! Keep the ribbon tied and the seal unbroken. The gift will be opened on New Year’s Day as we welcome a fresh year together. Happy New Year from Bole DLBS!',date:'1 JANUARY 2027'}
+    Christmas:{
+      heading:'A Christmas Gift Is Waiting!',kicker:'A little Christmas magic',
+      waiting:'This gift is sealed with love and saved especially for you. When Christmas Day arrives, come back and press the button to open it. Until then, may kindness, peace and hope fill your heart.',
+      revealedHeading:'Merry Christmas!',
+      revealed:'May this Christmas remind you that you are loved, valued and never alone. Even when the road feels difficult, brighter days can still be ahead. Keep believing, keep being kind, and never give up on the good you can bring into the world. May your home be filled with peace, your heart with courage, and your days with fresh hope. From all of us at Bole DLBS, have a beautiful and blessed Christmas!',
+      date:'25 DECEMBER 2026',unlock:new Date(2026,11,25,0,0,0)
+    },
+    'New Year':{
+      heading:'Your New Year Gift Is Waiting!',kicker:'A brand-new year of possibilities',
+      waiting:'A fresh-year surprise is waiting inside this sealed gift. On New Year’s Day, press the button to open it and welcome the new beginning. Until then, hold on to hope and get ready for new possibilities.',
+      revealedHeading:'Happy New Year!',
+      revealed:'A new year is a new page, and your story is still being written. Do not let yesterday’s disappointments decide tomorrow’s possibilities. Be brave enough to learn, strong enough to keep trying, and hopeful enough to dream again. Every small step forward matters. May this year bring you wisdom, good health, meaningful friendships and the courage to become all you can be. From all of us at Bole DLBS, make this year count!',
+      date:'1 JANUARY 2027',unlock:new Date(2027,0,1,0,0,0)
+    }
   };
+  let activeGift=null;
+  function clearReveal(){
+    if(unlockTimer){clearTimeout(unlockTimer);unlockTimer=null}
+    stage.classList.remove('is-opening','is-opened');
+    stage.querySelectorAll('.dlbs-gift-confetti').forEach(node=>node.remove());
+    dialog.classList.remove('is-revealed');
+    openButton.style.display='none';
+    openButton.disabled=false;
+    openButton.textContent='Open Your Gift';
+  }
+  function makeConfetti(){
+    const colors=['#ffe18b','#f7f0dc','#d52c3d','#5ec49b','#82b9f5','#f2a7c6'];
+    for(let i=0;i<64;i++){
+      const bit=document.createElement('span');
+      bit.className='dlbs-gift-confetti';
+      bit.style.background=colors[i%colors.length];
+      bit.style.setProperty('--dx',(Math.cos(i*2.399)* (75+(i%7)*13))+'px');
+      bit.style.setProperty('--dy',(110+(i%9)*17)+'px');
+      bit.style.setProperty('--spin',(180+i*47)+'deg');
+      bit.style.animationDelay=((i%8)*.018)+'s';
+      stage.appendChild(bit);
+      setTimeout(()=>bit.remove(),2200);
+    }
+  }
+  function revealGift(){
+    if(!activeGift||new Date()<activeGift.unlock)return;
+    openButton.disabled=true;
+    openButton.textContent='Opening your gift…';
+    stage.classList.remove('is-opened');
+    stage.classList.add('is-opening');
+    makeConfetti();
+    unlockTimer=setTimeout(()=>{
+      stage.classList.remove('is-opening');
+      stage.classList.add('is-opened');
+      dialog.classList.add('is-revealed');
+      heading.textContent=activeGift.revealedHeading;
+      kicker.textContent='A message from Bole DLBS';
+      message.textContent=activeGift.revealed;
+      date.textContent=activeGift.date;
+      unlockTimer=null;
+    },1900);
+  }
   function openGift(name,trigger){
     const gift=gifts[name];if(!gift)return;
     lastFocus=trigger||document.activeElement;
-    heading.textContent=gift.heading;kicker.textContent=gift.kicker;message.textContent=gift.message;date.textContent=gift.date;
-    overlay.classList.add('is-open');overlay.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
+    activeGift=gift;clearReveal();
+    heading.textContent=gift.heading;kicker.textContent=gift.kicker;
+    message.textContent=gift.waiting;date.textContent=gift.date;
+    const unlocked=new Date()>=gift.unlock;
+    openButton.style.display=unlocked?'inline-block':'none';
+    overlay.classList.add('is-open');overlay.setAttribute('aria-hidden','false');
+    document.body.style.overflow='hidden';
     close.focus();
   }
   function closeGift(){
-    overlay.classList.remove('is-open');overlay.setAttribute('aria-hidden','true');document.body.style.overflow='';
+    overlay.classList.remove('is-open');overlay.setAttribute('aria-hidden','true');
+    document.body.style.overflow='';
     if(lastFocus&&lastFocus.isConnected)lastFocus.focus();
   }
+  openButton.addEventListener('click',revealGift);
   close.addEventListener('click',closeGift);
   overlay.addEventListener('click',e=>{if(e.target===overlay)closeGift()});
   document.addEventListener('keydown',e=>{
     if(!overlay.classList.contains('is-open'))return;
     if(e.key==='Escape'){closeGift();return}
     if(e.key==='Tab'){
-      const focusable=[close];
+      const focusable=[close,...(openButton.style.display!=='none'?[openButton]:[])];
       if(e.shiftKey&&document.activeElement===focusable[0]){e.preventDefault();focusable[0].focus()}
+      else if(!e.shiftKey&&document.activeElement===focusable[focusable.length-1]){e.preventDefault();focusable[0].focus()}
     }
   });
   function makeCardsClickable(){
     document.querySelectorAll('.landing .dlbs-countdown-card').forEach((card,index)=>{
       if(card.dataset.giftReady==='1')return;
       card.dataset.giftReady='1';
-      const name=card.querySelector('.dlbs-countdown-title')?.textContent?.trim()|| (index===0?'Christmas':'New Year');
+      const name=card.querySelector('.dlbs-countdown-title')?.textContent?.trim()||(index===0?'Christmas':'New Year');
       card.setAttribute('role','button');card.setAttribute('tabindex','0');
       card.setAttribute('aria-label',name+' countdown. Open the festive gift surprise.');
       card.addEventListener('click',()=>openGift(name,card));
