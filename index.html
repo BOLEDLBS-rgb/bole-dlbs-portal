@@ -7336,3 +7336,259 @@ attachHandlers=function(){
   new MutationObserver(makeCardsClickable).observe(document.getElementById('app')||document.body,{childList:true,subtree:true});
 })();
 </script>
+
+
+
+<!-- =========================================================
+     DLBS MEDIA & GALLERY
+     Admin publishing; teacher/student/parent viewing.
+     Uses Supabase Storage bucket: dlbs-media
+     Uses Supabase table: public.media_posts
+     ========================================================= -->
+<style id="dlbs-media-gallery-styles">
+.media-admin-form{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.media-admin-form .wide{grid-column:1/-1}
+.media-admin-form label{display:block;font-size:12px;font-weight:700;color:#34506f;margin-bottom:6px}
+.media-admin-form input,.media-admin-form select,.media-admin-form textarea{width:100%;padding:11px;border:1px solid #cbd9eb;border-radius:10px;background:#fff}
+.media-preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.media-post{overflow:hidden;border:1px solid #dce7f5;border-radius:16px;background:rgba(255,255,255,.92);box-shadow:0 8px 24px rgba(25,65,115,.08)}
+.media-post-media{width:100%;height:190px;object-fit:cover;display:block;background:#eaf1fa}
+.media-post video{width:100%;height:190px;object-fit:contain;background:#101b2c;display:block}
+.media-post-body{padding:14px}
+.media-post-body h4{margin:0 0 6px;color:#173660;font-size:16px}
+.media-post-body p{margin:0;color:#5b6e8b;font-size:13px;line-height:1.55;white-space:pre-wrap}
+.media-post-meta{font-size:11px;color:#788ba6;margin-top:10px}
+.media-post-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.media-kind{display:inline-block;padding:4px 8px;border-radius:20px;background:#eaf2ff;color:#24518d;font-size:10px;font-weight:800;text-transform:uppercase;margin-bottom:8px}
+.media-url-card{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;background:linear-gradient(145deg,#eaf3ff,#f7f4ff);text-align:center}
+.media-url-card a{overflow-wrap:anywhere;color:#2456a0;font-weight:700}
+.media-admin-note{padding:12px 14px;border-radius:11px;background:#eef5ff;color:#345477;font-size:12px;line-height:1.6;margin-top:12px}
+.media-upload-progress{font-size:12px;color:#24518d;margin-top:10px}
+@media(max-width:600px){.media-admin-form{grid-template-columns:1fr}.media-admin-form .wide{grid-column:auto}.media-post-media,.media-post video{height:175px}}
+</style>
+<script id="dlbs-media-gallery-feature">
+(function(){
+  "use strict";
+  const BUCKET="dlbs-media";
+  const TABLE="media_posts";
+  let mediaCache=[];
+  let mediaBusy=false;
+
+  const oldNavItemsFor=window.navItemsFor || navItemsFor;
+  navItemsFor=function(role){
+    const items=oldNavItemsFor(role);
+    return [...items,["media","Media & Gallery"]];
+  };
+
+  const oldSectionTitle=sectionTitle;
+  sectionTitle=function(role,sv){
+    return sv==="media"?"Media & Gallery":oldSectionTitle(role,sv);
+  };
+
+  function mediaEscape(value){
+    if(typeof esc==="function") return esc(String(value??""));
+    return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function mediaDate(value){
+    try{return new Date(value).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});}
+    catch(_){return "";}
+  }
+  function mediaKind(row){
+    const kind=(row.media_type||"").toLowerCase();
+    if(kind==="image"||kind==="video"||kind==="document")return kind;
+    const url=(row.file_url||"").toLowerCase();
+    if(/\.(jpg|jpeg|png|gif|webp|avif)(\?|$)/.test(url))return "image";
+    if(/\.(mp4|webm|ogg|mov)(\?|$)/.test(url))return "video";
+    return "link";
+  }
+  function mediaUrlEmbed(url){
+    try{
+      const u=new URL(url);
+      if(u.hostname==="youtu.be")return "https://www.youtube-nocookie.com/embed/"+u.pathname.slice(1);
+      if(u.hostname.includes("youtube.com")){
+        const id=u.searchParams.get("v");
+        if(id)return "https://www.youtube-nocookie.com/embed/"+id;
+        if(u.pathname.startsWith("/embed/"))return url;
+      }
+      if(u.hostname.includes("vimeo.com")){
+        const id=u.pathname.split("/").filter(Boolean).pop();
+        if(id&&/^\d+$/.test(id))return "https://player.vimeo.com/video/"+id;
+      }
+    }catch(_){}
+    return "";
+  }
+  function mediaCard(row,isAdmin){
+    const kind=mediaKind(row),url=mediaEscape(row.file_url||"");
+    let visual="";
+    if(kind==="image") visual=`<a href="${url}" target="_blank" rel="noopener"><img class="media-post-media" src="${url}" alt="${mediaEscape(row.title)}" loading="lazy"></a>`;
+    else if(kind==="video") visual=`<video class="media-post-media" controls preload="metadata" playsinline src="${url}">Your browser does not support video playback.</video>`;
+    else if(kind==="document") visual=`<div class="media-url-card"><div style="font-size:34px">DOCUMENT</div><a href="${url}" target="_blank" rel="noopener">Open or view material</a></div>`;
+    else{
+      const embed=mediaUrlEmbed(row.file_url||"");
+      visual=embed
+        ?`<iframe class="media-post-media" src="${mediaEscape(embed)}" title="${mediaEscape(row.title)}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="border:0"></iframe>`
+        :`<div class="media-url-card"><div style="font-size:34px">WEB MATERIAL</div><a href="${url}" target="_blank" rel="noopener">Open linked material</a></div>`;
+    }
+    return `<article class="media-post">
+      ${visual}
+      <div class="media-post-body">
+        <span class="media-kind">${mediaEscape(kind)}</span>
+        <h4>${mediaEscape(row.title||"School Media")}</h4>
+        ${row.description?`<p>${mediaEscape(row.description)}</p>`:""}
+        <div class="media-post-meta">Posted ${mediaEscape(mediaDate(row.created_at))}</div>
+        ${isAdmin?`<div class="media-post-actions"><button class="btn btn-danger btn-sm" type="button" data-media-delete="${mediaEscape(row.id)}">Delete post</button></div>`:""}
+      </div>
+    </article>`;
+  }
+
+  async function loadMedia(){
+    if(!supabaseClient)throw new Error("The online database is unavailable. Please check your internet connection.");
+    const {data,error}=await supabaseClient.from(TABLE).select("*").order("created_at",{ascending:false});
+    if(error)throw error;
+    mediaCache=Array.isArray(data)?data:[];
+    return mediaCache;
+  }
+
+  function mediaSection(role){
+    const isAdmin=role==="admin";
+    const form=isAdmin?`
+      <div class="card">
+        <h3>Publish New Media</h3>
+        <p class="card-sub">Only the administrator can publish materials. Choose a file from this computer or share a public web link.</p>
+        <form id="dlbs-media-form">
+          <div class="media-admin-form">
+            <div><label for="dlbs-media-title">Title</label><input id="dlbs-media-title" maxlength="120" required placeholder="e.g. Our School Fun Day"></div>
+            <div><label for="dlbs-media-type">Material type</label><select id="dlbs-media-type"><option value="auto">Detect automatically</option><option value="image">Picture</option><option value="video">Video</option><option value="document">Document / Other file</option><option value="link">Web link / YouTube / Vimeo</option></select></div>
+            <div class="wide"><label for="dlbs-media-description">Description (optional)</label><textarea id="dlbs-media-description" rows="3" maxlength="1000" placeholder="Write a short description for students, parents and teachers..."></textarea></div>
+            <div class="wide"><label for="dlbs-media-file">Choose a file from this computer</label><input id="dlbs-media-file" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.txt" /></div>
+            <div class="wide" style="text-align:center;font-weight:800;color:#7a8ca5">OR</div>
+            <div class="wide"><label for="dlbs-media-url">Paste a public web link</label><input id="dlbs-media-url" type="url" placeholder="https://..."></div>
+            <div class="wide"><button class="btn btn-primary" id="dlbs-media-publish" type="submit">Publish to Media & Gallery</button><div id="dlbs-media-progress" class="media-upload-progress" aria-live="polite"></div></div>
+          </div>
+        </form>
+        <div class="media-admin-note">Uploaded files are stored online in Supabase Storage. Large video files may take longer to upload. Use a public, shareable web link when posting material hosted elsewhere.</div>
+      </div>`:"";
+    return `${form}
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div><h3>${isAdmin?"Published Media":"School Media & Gallery"}</h3><p class="card-sub">Pictures, videos and learning or school materials shared by the administrator.</p></div>
+          <button class="btn btn-outline btn-sm" type="button" id="dlbs-media-refresh">Refresh gallery</button>
+        </div>
+        <div id="dlbs-media-list" class="media-preview-grid">${mediaCache.length?mediaCache.map(x=>mediaCard(x,isAdmin)).join(""):`<div class="empty" style="grid-column:1/-1"><b>Loading the school gallery</b>Please wait while published materials are retrieved.</div>`}</div>
+        <div id="dlbs-media-error" class="help-note" role="status"></div>
+      </div>`;
+  }
+
+  const oldRenderSection=renderSection;
+  renderSection=function(role,sv){
+    if(sv==="media")return mediaSection(role);
+    return oldRenderSection(role,sv);
+  };
+
+  async function refreshMedia(){
+    const list=document.getElementById("dlbs-media-list");
+    const errorBox=document.getElementById("dlbs-media-error");
+    if(list)list.innerHTML=`<div class="empty" style="grid-column:1/-1"><b>Loading gallery…</b></div>`;
+    if(errorBox)errorBox.textContent="";
+    try{
+      await loadMedia();
+      if(list)list.innerHTML=mediaCache.length?mediaCache.map(x=>mediaCard(x,session?.role==="admin")).join(""):`<div class="empty" style="grid-column:1/-1"><b>No media has been published yet</b>Check back later for school pictures, videos and materials.</div>`;
+    }catch(error){
+      console.error("Media gallery load failed:",error);
+      if(list)list.innerHTML=`<div class="empty" style="grid-column:1/-1"><b>Gallery could not be loaded</b>Please check the Supabase media setup and try again.</div>`;
+      if(errorBox)errorBox.textContent=error.message||"Unable to load published media.";
+    }
+  }
+
+  async function publishMedia(event){
+    event.preventDefault();
+    if(session?.role!=="admin"||!authSession?.user){showToast("Only a signed-in administrator can publish media.");return;}
+    if(mediaBusy)return;
+    const title=document.getElementById("dlbs-media-title")?.value.trim()||"";
+    const description=document.getElementById("dlbs-media-description")?.value.trim()||"";
+    const file=document.getElementById("dlbs-media-file")?.files?.[0]||null;
+    const inputUrl=document.getElementById("dlbs-media-url")?.value.trim()||"";
+    const selectedType=document.getElementById("dlbs-media-type")?.value||"auto";
+    const progress=document.getElementById("dlbs-media-progress");
+    const button=document.getElementById("dlbs-media-publish");
+    if(!title){showToast("Enter a title for this post.");return;}
+    if((file&&inputUrl)||(!file&&!inputUrl)){showToast("Choose one file or enter one web link, not both.");return;}
+    let url=inputUrl,kind=selectedType;
+    if(file){
+      if(file.size>100*1024*1024){showToast("Please choose a file smaller than 100 MB.");return;}
+      if(file.type.startsWith("image/"))kind="image";
+      else if(file.type.startsWith("video/"))kind="video";
+      else kind="document";
+      if(selectedType!=="auto"&&selectedType!==kind){showToast("The selected material type does not match this file.");return;}
+    }else{
+      if(!/^https?:\/\//i.test(inputUrl)){showToast("Enter a valid public link beginning with https:// or http://.");return;}
+      if(kind==="auto"){
+        const lower=inputUrl.toLowerCase();
+        kind=/\.(jpg|jpeg|png|gif|webp|avif)(\?|$)/.test(lower)?"image":/\.(mp4|webm|ogg|mov)(\?|$)/.test(lower)?"video":"link";
+      }
+    }
+    mediaBusy=true;
+    if(button){button.disabled=true;button.textContent="Publishing…";}
+    if(progress)progress.textContent="Preparing your post…";
+    try{
+      if(file){
+        if(!supabaseClient)throw new Error("Supabase is unavailable.");
+        const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
+        const path=`${authSession.user.id}/${Date.now()}-${safeName}`;
+        if(progress)progress.textContent="Uploading file to secure school storage…";
+        const {data:uploaded,error:uploadError}=await supabaseClient.storage.from(BUCKET).upload(path,file,{cacheControl:"3600",upsert:false,contentType:file.type||undefined});
+        if(uploadError)throw uploadError;
+        const {data:publicData}=supabaseClient.storage.from(BUCKET).getPublicUrl(uploaded.path);
+        url=publicData?.publicUrl||"";
+        if(!url)throw new Error("The file uploaded, but its public link could not be created.");
+      }
+      if(progress)progress.textContent="Saving the gallery post…";
+      const {error}=await supabaseClient.from(TABLE).insert({
+        title,description,file_url:url,media_type:kind,
+        storage_path:file?url.split("/").slice(-1)[0]:""
+      });
+      if(error)throw error;
+      document.getElementById("dlbs-media-form")?.reset();
+      showToast("Media published successfully. It is now available in all portals.");
+      await refreshMedia();
+    }catch(error){
+      console.error("Media publish failed:",error);
+      if(progress)progress.textContent=error.message||"Publishing failed. Check the Supabase setup and try again.";
+      showToast(error.message||"Could not publish this media.");
+    }finally{
+      mediaBusy=false;
+      if(button){button.disabled=false;button.textContent="Publish to Media & Gallery";}
+    }
+  }
+
+  async function deleteMedia(id){
+    if(session?.role!=="admin"||!authSession?.user){showToast("Only the administrator can delete media.");return;}
+    const row=mediaCache.find(x=>String(x.id)===String(id));
+    if(!row||!confirm(`Delete "${row.title||"this media post"}" from the school gallery?`))return;
+    try{
+      const {error}=await supabaseClient.from(TABLE).delete().eq("id",id);
+      if(error)throw error;
+      showToast("Gallery post deleted.");
+      await refreshMedia();
+    }catch(error){
+      console.error("Media delete failed:",error);
+      showToast(error.message||"Could not delete this post.");
+    }
+  }
+
+  const oldAttachHandlers=attachHandlers;
+  attachHandlers=function(){
+    oldAttachHandlers();
+    if(view!=="app"||subview!=="media")return;
+    const form=document.getElementById("dlbs-media-form");
+    if(form)form.addEventListener("submit",publishMedia);
+    const refreshButton=document.getElementById("dlbs-media-refresh");
+    if(refreshButton)refreshButton.addEventListener("click",refreshMedia);
+    document.querySelectorAll("[data-media-delete]").forEach(button=>{
+      button.addEventListener("click",()=>deleteMedia(button.getAttribute("data-media-delete")));
+    });
+    refreshMedia();
+  };
+})();
+</script>
+
