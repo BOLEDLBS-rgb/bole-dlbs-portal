@@ -1647,11 +1647,25 @@ function esc(s){ return (s||"").toString().replace(/[&<>"']/g, c=>({"&":"&amp;",
 
 /* ============================= RENDER ROOT ============================= */
 function render(){
-  // Do not replace the Settings DOM while an administrator is typing credentials.
-  // Realtime updates elsewhere in the portal can call render(); replacing the form
-  // on every refresh makes characters appear and then disappear.
+  // Preserve active forms when Supabase Realtime updates trigger a background render.
+  // The Media & Gallery form is especially sensitive because a render destroys the
+  // selected File object as well as anything typed into its fields.
   const focused = document.activeElement;
   if(focused && focused.closest && focused.closest("#admin-credentials-form")) return;
+  if(view === "app" && subview === "media"){
+    const mediaForm = document.getElementById("dlbs-media-form");
+    if(mediaForm){
+      const mediaFormHasWork =
+        Boolean(document.getElementById("dlbs-media-title")?.value.trim()) ||
+        Boolean(document.getElementById("dlbs-media-description")?.value.trim()) ||
+        Boolean(document.getElementById("dlbs-media-file")?.files?.length) ||
+        Boolean(document.getElementById("dlbs-media-url")?.value.trim());
+      const focusIsInMediaForm = Boolean(focused && mediaForm.contains(focused));
+      // Ignore background renders while the administrator is editing a post.
+      // Navigation away from this section is still allowed because subview changes.
+      if(focusIsInMediaForm || mediaFormHasWork) return;
+    }
+  }
   const app = document.getElementById("app");
   if(view==="landing") app.innerHTML = renderLanding();
   else if(view==="login-admin") app.innerHTML = renderAdminLogin();
@@ -7455,7 +7469,7 @@ attachHandlers=function(){
       <div class="card">
         <h3>Publish New Media</h3>
         <p class="card-sub">Only the administrator can publish materials. Choose a file from this computer or share a public web link.</p>
-        <form id="dlbs-media-form">
+        <form id="dlbs-media-form" autocomplete="on">
           <div class="media-admin-form">
             <div><label for="dlbs-media-title">Title</label><input id="dlbs-media-title" maxlength="120" required placeholder="e.g. Our School Fun Day"></div>
             <div><label for="dlbs-media-type">Material type</label><select id="dlbs-media-type"><option value="auto">Detect automatically</option><option value="image">Picture</option><option value="video">Video</option><option value="document">Document / Other file</option><option value="link">Web link / YouTube / Vimeo</option></select></div>
