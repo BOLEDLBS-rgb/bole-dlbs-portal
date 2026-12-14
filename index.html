@@ -7606,3 +7606,62 @@ attachHandlers=function(){
 })();
 </script>
 
+
+<!-- Mobile-safe Media & Gallery draft recovery -->
+<script id="dlbs-media-mobile-draft-fix">
+(function(){
+  'use strict';
+  const KEY='dlbs_media_gallery_draft_v2';
+  let restoring=false;
+  function getForm(){return document.getElementById('dlbs-media-form');}
+  function saveDraft(){
+    if(restoring)return;
+    const form=getForm(); if(!form)return;
+    try{
+      sessionStorage.setItem(KEY,JSON.stringify({
+        title:document.getElementById('dlbs-media-title')?.value||'',
+        description:document.getElementById('dlbs-media-description')?.value||'',
+        type:document.getElementById('dlbs-media-type')?.value||'auto',
+        url:document.getElementById('dlbs-media-url')?.value||''
+      }));
+    }catch(e){console.warn('Could not save media draft',e);}
+  }
+  function restoreDraft(){
+    const form=getForm(); if(!form)return;
+    let draft; try{draft=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch(_){draft=null;}
+    if(draft){
+      restoring=true;
+      const set=(id,value)=>{const el=document.getElementById(id);if(el&&value!==undefined&&value!==null)el.value=value;};
+      set('dlbs-media-title',draft.title);
+      set('dlbs-media-description',draft.description);
+      set('dlbs-media-type',draft.type);
+      set('dlbs-media-url',draft.url);
+      restoring=false;
+    }
+    const file=document.getElementById('dlbs-media-file');
+    if(file&&!file.dataset.mobileDraftBound){
+      file.dataset.mobileDraftBound='1';
+      file.addEventListener('change',()=>{
+        saveDraft();
+        const name=file.files&&file.files[0]?file.files[0].name:'';
+        const progress=document.getElementById('dlbs-media-progress');
+        if(progress)progress.textContent=name?'Selected: '+name+' — now tap Publish to Media & Gallery.':'No file selected. Please choose a file.';
+      });
+    }
+    if(!form.dataset.mobileDraftBound){
+      form.dataset.mobileDraftBound='1';
+      form.addEventListener('input',saveDraft);
+      form.addEventListener('change',saveDraft);
+      form.addEventListener('submit',()=>{try{sessionStorage.removeItem(KEY);}catch(_){}});
+    }
+  }
+  document.addEventListener('input',e=>{if(e.target&&e.target.closest&&e.target.closest('#dlbs-media-form'))saveDraft();},true);
+  document.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('#dlbs-media-form'))saveDraft();},true);
+  window.addEventListener('pagehide',saveDraft);
+  window.addEventListener('pageshow',restoreDraft);
+  document.addEventListener('DOMContentLoaded',restoreDraft);
+  const observer=new MutationObserver(()=>restoreDraft());
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+  restoreDraft();
+})();
+</script>
