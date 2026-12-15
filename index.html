@@ -543,6 +543,19 @@ body{
 html{scroll-behavior:smooth}
 body{background:linear-gradient(135deg,#f5f9ff 0%,#eaf3ff 48%,#fbfdff 100%);}
 button,.role-card,.card,.stat,.login-card,.sidebar,.topbar,.nav-item{transition:background-color .28s ease,border-color .28s ease,box-shadow .28s ease,transform .28s ease;}
+/* Public school information on the landing page: useful to visitors and search engines. */
+.landing .school-seo-info{
+  position:relative;z-index:1;width:min(100%,920px);margin:34px auto 0;padding:24px 28px;
+  border:1px solid rgba(219,235,255,.24);border-radius:18px;
+  background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.055));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);backdrop-filter:blur(14px);
+  color:#e7f0ff;text-align:left;
+}
+.landing .school-seo-info h2{margin:0 0 12px;color:#fff;font-size:clamp(21px,3vw,28px);}
+.landing .school-seo-info p{margin:0 0 10px;color:#d4e4ff;font-size:14px;line-height:1.75;}
+.landing .school-seo-info p:last-child{margin-bottom:0;}
+.landing .school-seo-info strong{color:#fff;}
+@media(max-width:600px){.landing .school-seo-info{margin-top:24px;padding:19px 17px;border-radius:14px;}.landing .school-seo-info p{font-size:13px;}}
 /* Landing becomes a luminous, layered stage */
 .landing{
   isolation:isolate; min-height:100svh; padding:clamp(28px,5vw,64px) 22px;
@@ -1733,6 +1746,11 @@ function renderLanding(){
         <p>Oversee every class, manage fees, approve reports, and post announcements.</p>
       </button>
     </div>
+    <section class="school-seo-info" aria-labelledby="school-seo-heading">
+      <h2 id="school-seo-heading">About Bole Deeper Life Basic School</h2>
+      <p><strong>Bole Deeper Life Basic School (Bole DLBS)</strong> is a basic school located in Bole, Savannah Region, Ghana. This is the school's official online portal for students, parents, teachers and school administrators.</p>
+      <p>Use the Bole DLBS Portal to access school information and announcements, check attendance and fee balances, view report cards, and use teacher and administration services. The portal also provides school media and gallery updates when they are published.</p>
+    </section>
   </div>`;
 }
 
