@@ -5937,7 +5937,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button><button type="button" class="btn btn-danger btn-sm" data-clear-assessment="${esc(subject)}" aria-label="Clear '+esc(subject)+' assessment">CLEAR ASSESSMENT</button></div>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
@@ -6117,6 +6117,30 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         });
       }
     });
+    document.querySelectorAll("[data-clear-assessment]").forEach(el=>el.onclick=async(event)=>{
+      event.preventDefault();
+      event.stopPropagation();
+      const subject=String(el.dataset.clearAssessment||"").trim();
+      const cls=teacherActiveClass(),term=uiState.assessmentTerm||TERMS[0];
+      if(!subject || !isAssessmentFormMasterFor(cls)){showToast("Only this class's Form Master can clear an assessment.");return;}
+      if(!confirm(`Clear the ${subject} assessment for ${cls} — ${term}? This permanently removes that assessment record from Supabase so the subject teacher can submit it again.`))return;
+      el.disabled=true;el.textContent="CLEARING…";
+      try{
+        const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"form_master_clear_assessment",className:cls,term,subject}});
+        if(error || !data?.success || data?.state?.saved!==true || data?.state?.verified!==true || data?.state?.cleared!==true){
+          throw new Error(data?.error||error?.message||"Supabase did not verify the assessment clear action.");
+        }
+        await loadTeacherDataRemote();
+        if(assessmentFor(cls,term,subject))throw new Error("Supabase returned the assessment again after clearing. Refresh and check the record before resubmitting.");
+        if(uiState.formMasterReviewSubject===subject)uiState.formMasterReviewSubject="";
+        showToast(`${subject} assessment cleared from Supabase. The teacher can now enter and submit it again.`);
+        render();
+      }catch(err){
+        console.error("Form Master clear assessment failed",err);
+        el.disabled=false;el.textContent="CLEAR ASSESSMENT";
+        showToast(err?.message||"Could not clear the assessment. Please try again.");
+      }
+    });
     const reviewClose=document.querySelector("[data-review-close]");if(reviewClose)reviewClose.onclick=()=>{uiState.formMasterReviewSubject="";render();};
     document.querySelectorAll(".fm-assessment-edit").forEach(el=>el.oninput=()=>{
       const sid=el.dataset.fmStudent,row={};
@@ -6271,16 +6295,24 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   // access to this module's uiState, assessmentFor(), and render() closures.
   // A handler added in a separate script cannot access the top-level lexical
   // state declared by the portal's main script.
-  window.dlbsOpenFormMasterAssessment = function(subject){
+  window.dlbsOpenFormMasterAssessment = async function(subject){
     const chosen=String(subject||"").trim();
     if(!chosen){showToast("Please select a submitted subject to review.");return;}
     const cls=teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
     if(!isAssessmentFormMasterFor(cls)){
       showToast("Only this class's Form Master can review submitted assessments.");return;
     }
+    try{
+      // Re-read the authoritative shared state first; this avoids a stale local
+      // status badge saying SUBMITTED while the review panel uses an older cache.
+      await loadTeacherDataRemote();
+    }catch(error){
+      console.error("Could not refresh submitted assessment before opening",error);
+      showToast("Could not refresh the submitted assessment from Supabase. Check your connection and try again.");return;
+    }
     const record=assessmentFor(cls,term,chosen);
     if(!record || !(record.submitted || Object.keys(record.students||{}).length)){
-      showToast("No submitted assessment was found for "+chosen+" in "+term+".");return;
+      showToast("Supabase currently has no submitted assessment for "+chosen+" in "+term+". Refresh the subject teacher's portal and check the submission status.");return;
     }
     uiState.formMasterReviewSubject=chosen;
     render();
