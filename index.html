@@ -5727,6 +5727,11 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       return false;
     }
   };
+  const formMasterClassForSession = () => {
+    const explicit = String(session?.formMasterClass || session?.form_master_class || "").trim();
+    if (explicit && isAssessmentFormMasterFor(explicit)) return explicit;
+    return ["Basic 7","Basic 8","Basic 9"].find(cls => isAssessmentFormMasterFor(cls)) || "";
+  };
   const ASSESSMENT_KEY="__assessmentRecords";
   const BASIC_CLASSES=["Basic 7","Basic 8","Basic 9"];
   const COMPONENTS=[
@@ -5893,7 +5898,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   }
 
   function formMasterReportWorkspace(){
-    const cls=teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
+    const cls=formMasterClassForSession()||teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
     if(!isBasicAssessmentClass(cls) || !isAssessmentFormMasterFor(cls)) return assessmentRecordView();
     const status=allSubjectsSubmitted(cls,term), list=studentsInClass(cls);
     const reports=list.map(s=>(DB.reports[s.id]||{})[term]).filter(r=>r?.generatedFromAssessments);
@@ -5932,11 +5937,11 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button><button type="button" class="btn btn-danger btn-sm" data-clear-assessment="${esc(subject)}" data-clear-class="${esc(cls)}" data-clear-term="${esc(term)}" aria-label="Clear '+esc(subject)+' assessment">CLEAR ASSESSMENT</button></div>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" data-review-class="${esc(cls)}" data-review-term="${esc(term)}" aria-label="View and edit ${esc(subject)} assessment">VIEW</button><button type="button" class="btn btn-danger btn-sm" data-clear-assessment="${esc(subject)}" data-clear-class="${esc(cls)}" data-clear-term="${esc(term)}" aria-label="Clear '+esc(subject)+' assessment">CLEAR ASSESSMENT</button></div>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
-    ${(()=>{const selected=submittedDetails.find(x=>x.subject===uiState.formMasterReviewSubject && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);const fields=[["individualTest",15],["groupWork",15],["classTest",15],["project",15]];const cells=fields.map(([key,max])=>`<td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="${key}" type="number" min="0" max="${max}" step="0.01" value="${r[key]??''}" style="width:82px;padding:6px;"></td>`).join("");return `<tr><td>${esc(st.name)}</td>${cells}<td data-fm-total="${esc(st.id)}">${esc(totals.total??'—')}</td><td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" style="width:82px;padding:6px;"></td><td data-fm-overall="${esc(st.id)}">${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" id="fm-assessment-review-panel" tabindex="-1" style="margin-top:16px;background:var(--paper);border:2px solid var(--accent,#c79a35);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — review and edit assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p><p class="help-note">Review every student's marks and correct mistakes before forwarding this class to the Admin. Changes are verified in the shared school database and recorded as Form Master edits.</p></div><button class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" id="fm-save-assessment-edits" data-fm-subject="${esc(selected.subject)}">SAVE FORM MASTER CORRECTIONS</button></div></div>`;})()}
+    ${(()=>{const selected=submittedDetails.find(x=>x.subject===uiState.formMasterReviewSubject && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);const fields=[["individualTest",15],["groupWork",15],["classTest",15],["project",15]];const cells=fields.map(([key,max])=>`<td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="${key}" type="number" min="0" max="${max}" step="0.01" value="${r[key]??''}" style="width:82px;padding:6px;"></td>`).join("");return `<tr><td>${esc(st.name)}</td>${cells}<td data-fm-total="${esc(st.id)}">${esc(totals.total??'—')}</td><td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" style="width:82px;padding:6px;"></td><td data-fm-overall="${esc(st.id)}">${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" id="fm-assessment-review-panel" tabindex="-1" style="margin-top:16px;background:var(--paper);border:2px solid var(--accent,#c79a35);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — review and edit assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p><p class="help-note">Review every student's marks and correct mistakes before forwarding this class to the Admin. Changes are verified in the shared school database and recorded as Form Master edits.</p></div><button class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" id="fm-save-assessment-edits" data-fm-subject="${esc(selected.subject)}" data-fm-class="${esc(cls)}" data-fm-term="${esc(term)}">SAVE FORM MASTER CORRECTIONS</button></div></div>`;})()}
     ${reports.length?`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return `<tr><td>${esc(s.name)}</td><td>${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>`}).join('')}</tbody></table></div>`:''}
     </div>`;
   }
@@ -6076,7 +6081,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   sectionTitle=function(role,sv){if(role==="teacher"&&sv==="assessment-record")return "ASSESSMENT RECORD";return _arTitle(role,sv);};
   const _arSection=renderSection;
   renderSection=function(role,sv){
-    if(role==="teacher"&&sv==="assessment-record") return isAssessmentFormMasterFor(teacherActiveClass()) ? formMasterReportWorkspace() : assessmentRecordView();
+    if(role==="teacher"&&sv==="assessment-record") return formMasterClassForSession() ? formMasterReportWorkspace() : assessmentRecordView();
     if(role==="teacher"&&sv==="reports") return teacherTermlyReports();
     if(role==="student"&&sv==="reports") return termlyReportForStudent();
     return _arSection(role,sv);
@@ -6099,8 +6104,10 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       event.preventDefault();
       event.stopPropagation();
       const subject=String(el.dataset.reviewAssessment||"").trim();
+      const cls=String(el.dataset.reviewClass||formMasterClassForSession()||teacherActiveClass()).trim();
+      const term=String(el.dataset.reviewTerm||uiState.assessmentTerm||TERMS[0]).trim();
       if(typeof window.dlbsOpenFormMasterAssessment==="function"){
-        window.dlbsOpenFormMasterAssessment(subject);
+        window.dlbsOpenFormMasterAssessment(subject,cls,term);
       }else{
         uiState.formMasterReviewSubject=subject;
         render();
@@ -6166,7 +6173,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     });
     const fmSave=document.getElementById("fm-save-assessment-edits");
     if(fmSave)fmSave.onclick=async()=>{
-      const cls=teacherActiveClass(),term=uiState.assessmentTerm||TERMS[0],subject=fmSave.dataset.fmSubject;
+      const cls=String(fmSave.dataset.fmClass||formMasterClassForSession()||teacherActiveClass()).trim(),term=String(fmSave.dataset.fmTerm||uiState.assessmentTerm||TERMS[0]).trim(),subject=fmSave.dataset.fmSubject;
       if(!isAssessmentFormMasterFor(cls)){showToast("Only this class's Form Master can edit submitted assessments.");return;}
       const previous=assessmentFor(cls,term,subject);if(!previous){showToast("The submitted assessment could not be be found.");return;}
       const students={...(previous.students||{})};let invalid=false;
@@ -6311,10 +6318,11 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   // access to this module's uiState, assessmentFor(), and render() closures.
   // A handler added in a separate script cannot access the top-level lexical
   // state declared by the portal's main script.
-  window.dlbsOpenFormMasterAssessment = async function(subject){
+  window.dlbsOpenFormMasterAssessment = async function(subject, requestedClass, requestedTerm){
     const chosen=String(subject||"").trim();
     if(!chosen){showToast("Please select a submitted subject to review.");return;}
-    const cls=teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
+    const cls=String(requestedClass||formMasterClassForSession()||teacherActiveClass()).trim();
+    const term=String(requestedTerm||uiState.assessmentTerm||TERMS[0]).trim();
     if(!isAssessmentFormMasterFor(cls)){
       showToast("Only this class's Form Master can review submitted assessments.");return;
     }
