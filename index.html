@@ -1375,7 +1375,8 @@ async function loadAll(){
       .on("postgres_changes",{event:"*",schema:"public",table:"school_state"},payload=>{
         const k=payload.new?.key || payload.old?.key; if(!REMOTE_KEYS.includes(k)) return;
         if(payload.eventType==="DELETE") DB[k]=defaultValueFor(k); else DB[k]=normalizeLoadedData(k,payload.new.value);
-        if(!remoteWriteBusy) { refreshStoredAges(); render(); }
+        // Incoming realtime updates must not replace a teacher's in-progress marks/results grid.
+        if(!remoteWriteBusy && !document.querySelector('.teacher-marks-card, .assessment-card')) { refreshStoredAges(); render(); }
       }).subscribe();
   }
 }
@@ -4619,9 +4620,11 @@ function teacherMarks(){
   const subject=uiState.teacherMarkSubject && assigned.includes(uiState.teacherMarkSubject) ? uiState.teacherMarkSubject : assigned[0];
   const term=uiState.teacherMarkTerm||TERMS[0];
   const list=studentsInClass(cls);
-  const markFor=(sid)=>((DB.marks[cls]||{})[term]||{})[subject]?.[sid]||{};
+  const draftKey=`dlbs:teacher-marks-draft:${JSON.stringify([String(session?.teacherId||session?.displayName||'teacher'),String(cls),String(term),String(subject)])}`;
+  let draft={};try{draft=JSON.parse(sessionStorage.getItem(draftKey)||'{}')||{};}catch(e){}
+  const markFor=(sid)=>({...(((DB.marks[cls]||{})[term]||{})[subject]?.[sid]||{}),...(draft[sid]||{})});
   if(!subject) return `<div class="card"><h3>Marks & Results</h3><p class="card-sub">No subject has been assigned to you for ${esc(cls)}. Ask the admin to update your teacher account.</p></div>`;
-  return `<div class="card"><div class="row" style="margin-bottom:16px;flex-wrap:wrap">
+  return `<div class="card teacher-marks-card"><div class="row" style="margin-bottom:16px;flex-wrap:wrap">
     <select id="teacher-marks-class">${teacherClasses().map(c=>`<option value="${esc(c)}" ${c===cls?'selected':''}>${esc(sessionClassLabel(c))}</option>`).join('')}</select>
     <select id="teacher-marks-subject">${assigned.map(x=>`<option value="${esc(x)}" ${x===subject?'selected':''}>${esc(x)}</option>`).join('')}</select>
     <select id="teacher-marks-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
@@ -4673,9 +4676,18 @@ attachHandlers=function(){
   const ms=document.getElementById('teacher-marks-class'); if(ms)ms.onchange=()=>{uiState.teachClass=ms.value;session.activeClass=ms.value;uiState.teacherMarkSubject=null;render();};
   const msub=document.getElementById('teacher-marks-subject'); if(msub)msub.onchange=()=>{uiState.teacherMarkSubject=msub.value;render();};
   const mt=document.getElementById('teacher-marks-term'); if(mt)mt.onchange=()=>{uiState.teacherMarkTerm=mt.value;render();};
-  document.querySelectorAll('.teacher-mark-score').forEach(el=>el.oninput=()=>{const row=document.getElementById('mark-grade-'+el.dataset.markStudent);if(row)row.textContent=el.value===''?'—':gradeFromScoreSafe(el.value);});
-  const zero=document.getElementById('marks-fill-zero'); if(zero)zero.onclick=()=>document.querySelectorAll('.teacher-mark-score').forEach(el=>el.value='');
-  const save=document.getElementById('marks-save-all'); if(save)save.onclick=async()=>{const cls=teacherActiveClass(),subject=document.getElementById('teacher-marks-subject')?.value,term=document.getElementById('teacher-marks-term')?.value;if(!teacherClasses().includes(cls)||!(isLowerClass(cls)?(cls==="Basic 7"?BASIC_7_9_SUBJECTS.filter(x=>!/form\s*master/i.test(x)):WEEKEND_SUBJECTS):(session.subjects?.[cls]||[])).includes(subject)){showToast('You can only enter marks for subjects available in your class.');return;}DB.marks[cls]=DB.marks[cls]||{};DB.marks[cls][term]=DB.marks[cls][term]||{};DB.marks[cls][term][subject]=DB.marks[cls][term][subject]||{};document.querySelectorAll('.teacher-mark-score').forEach(el=>{const sid=el.dataset.markStudent,score=el.value.trim(),remark=document.querySelector(`[data-mark-remark="${sid}"]`)?.value.trim()||'';if(score===''){delete DB.marks[cls][term][subject][sid];return;}const n=Number(score);if(n<0||n>100)return;DB.marks[cls][term][subject][sid]={score:n,grade:gradeFromScoreSafe(n),remark};});await saveKey('marks',DB.marks);showToast('Marks saved to the school database.');render();};
+  const saveMarksDraft=()=>{
+    const draft={};
+    document.querySelectorAll('.teacher-mark-score').forEach(el=>{const sid=el.dataset.markStudent;draft[sid]=draft[sid]||{};draft[sid].score=el.value;});
+    document.querySelectorAll('.teacher-mark-remark').forEach(el=>{const sid=el.dataset.markRemark;draft[sid]=draft[sid]||{};draft[sid].remark=el.value;});
+    const cls=teacherActiveClass(),term=document.getElementById('teacher-marks-term')?.value||TERMS[0],subject=document.getElementById('teacher-marks-subject')?.value;
+    const key=`dlbs:teacher-marks-draft:${JSON.stringify([String(session?.teacherId||session?.displayName||'teacher'),String(cls),String(term),String(subject)])}`;
+    try{sessionStorage.setItem(key,JSON.stringify(draft));}catch(e){showToast('Draft storage is unavailable. Keep this page open until you save.');}
+  };
+  document.querySelectorAll('.teacher-mark-score').forEach(el=>el.oninput=()=>{const row=document.getElementById('mark-grade-'+el.dataset.markStudent);if(row)row.textContent=el.value===''?'—':gradeFromScoreSafe(el.value);saveMarksDraft();});
+  document.querySelectorAll('.teacher-mark-remark').forEach(el=>el.oninput=saveMarksDraft);
+  const zero=document.getElementById('marks-fill-zero'); if(zero)zero.onclick=()=>{document.querySelectorAll('.teacher-mark-score').forEach(el=>{el.value='';});saveMarksDraft();document.querySelectorAll('.teacher-mark-score').forEach(el=>{const row=document.getElementById('mark-grade-'+el.dataset.markStudent);if(row)row.textContent='—';});};
+  const save=document.getElementById('marks-save-all'); if(save)save.onclick=async()=>{const cls=teacherActiveClass(),subject=document.getElementById('teacher-marks-subject')?.value,term=document.getElementById('teacher-marks-term')?.value;if(!teacherClasses().includes(cls)||!(isLowerClass(cls)?(cls==="Basic 7"?BASIC_7_9_SUBJECTS.filter(x=>!/form\s*master/i.test(x)):WEEKEND_SUBJECTS):(session.subjects?.[cls]||[])).includes(subject)){showToast('You can only enter marks for subjects available in your class.');return;}DB.marks[cls]=DB.marks[cls]||{};DB.marks[cls][term]=DB.marks[cls][term]||{};DB.marks[cls][term][subject]=DB.marks[cls][term][subject]||{};document.querySelectorAll('.teacher-mark-score').forEach(el=>{const sid=el.dataset.markStudent,score=el.value.trim(),remark=document.querySelector(`[data-mark-remark="${sid}"]`)?.value.trim()||'';if(score===''){delete DB.marks[cls][term][subject][sid];return;}const n=Number(score);if(n<0||n>100)return;DB.marks[cls][term][subject][sid]={score:n,grade:gradeFromScoreSafe(n),remark};});await saveKey('marks',DB.marks);try{sessionStorage.removeItem(`dlbs:teacher-marks-draft:${JSON.stringify([String(session?.teacherId||session?.displayName||'teacher'),String(cls),String(term),String(subject)])}`);}catch(e){}showToast('Marks for the class saved to the school database.');render();};
   document.querySelectorAll('[data-teacher-quick]').forEach(el=>el.onclick=()=>{subview=el.dataset.teacherQuick;render();});
 };
 
@@ -4709,9 +4721,10 @@ async function init(){
   setInterval(async ()=>{
     // Never replace the page while a teacher is working in the assessment grid.
     // The grid is outside #modal-root, so the old guard missed it and erased unsaved marks.
-    const activeForm=document.querySelector('#modal-root form, #modal-root input:focus, #modal-root textarea:focus, #modal-root select:focus, .assessment-card input:focus, .assessment-card select:focus');
+    const activeForm=document.querySelector('#modal-root form, #modal-root input:focus, #modal-root textarea:focus, #modal-root select:focus, .teacher-marks-card input:focus, .teacher-marks-card select:focus, .assessment-card input:focus, .assessment-card select:focus');
     const assessmentWorkspace=document.querySelector('.assessment-card');
-    if(activeForm || assessmentWorkspace || uiState.showAddStudent || uiState.showAddTeacher || uiState.editingStudent || uiState.editingTeacher || uiState.editingReport || uiState.showManualPayment) return;
+    const marksWorkspace=document.querySelector('.teacher-marks-card');
+    if(activeForm || assessmentWorkspace || marksWorkspace || uiState.showAddStudent || uiState.showAddTeacher || uiState.editingStudent || uiState.editingTeacher || uiState.editingReport || uiState.showManualPayment) return;
     if(!authSession) return;
     await loadAll(); refreshStoredAges(); render();
   }, 45000);
