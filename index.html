@@ -5932,7 +5932,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button><button type="button" class="btn btn-danger btn-sm" data-clear-assessment="${esc(subject)}" aria-label="Clear '+esc(subject)+' assessment">CLEAR ASSESSMENT</button></div>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button><button type="button" class="btn btn-danger btn-sm" data-clear-assessment="${esc(subject)}" data-clear-class="${esc(cls)}" data-clear-term="${esc(term)}" aria-label="Clear '+esc(subject)+' assessment">CLEAR ASSESSMENT</button></div>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
@@ -6115,7 +6115,10 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       event.preventDefault();
       event.stopPropagation();
       const subject=String(el.dataset.clearAssessment||"").trim();
-      const cls=teacherActiveClass(),term=uiState.assessmentTerm||TERMS[0];
+      // Use the exact class and term printed in this Form Master table row.
+      // The currently selected tab can change independently after a re-render.
+      const cls=String(el.dataset.clearClass||teacherActiveClass()).trim();
+      const term=String(el.dataset.clearTerm||uiState.assessmentTerm||TERMS[0]).trim();
       if(!subject || !isAssessmentFormMasterFor(cls)){showToast("Only this class's Form Master can clear an assessment.");return;}
       if(!confirm(`Clear the ${subject} assessment for ${cls} — ${term}? This permanently removes that assessment record from Supabase so the subject teacher can submit it again.`))return;
       el.disabled=true;el.textContent="CLEARING…";
@@ -6128,8 +6131,23 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
           }
           throw new Error(detail||error?.message||"Supabase did not verify the assessment clear action.");
         }
+        // Remove only this cleared record from the old local recovery snapshot.
+        // Otherwise loadTeacherDataRemote could mistake the stale browser backup
+        // for an unsynchronized submission and write it back into Supabase.
+        try{
+          const raw=localStorage.getItem("dlbs:marks");
+          if(raw){
+            const backup=JSON.parse(raw)||{};
+            const bucket=backup?.__assessmentRecords?.[cls]?.[term];
+            if(bucket && Object.prototype.hasOwnProperty.call(bucket,subject)){
+              delete bucket[subject];
+              localStorage.setItem("dlbs:marks",JSON.stringify(backup));
+            }
+          }
+        }catch(storageError){console.warn("Could not update the local assessment recovery snapshot",storageError);}
+        clearAssessmentDraft(cls,term,subject);
         await loadTeacherDataRemote();
-        if(assessmentFor(cls,term,subject))throw new Error("Supabase returned the assessment again after clearing. Refresh and check the record before resubmitting.");
+        if(assessmentFor(cls,term,subject))throw new Error("The assessment is still present after the clear action. Refresh and check the record before resubmitting.");
         if(uiState.formMasterReviewSubject===subject)uiState.formMasterReviewSubject="";
         showToast(`${subject} assessment cleared from Supabase. The teacher can now enter and submit it again.`);
         render();
