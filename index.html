@@ -1299,6 +1299,11 @@ async function saveStudentDataRemote(key,val){
 
 async function loadTeacherDataRemote(){
   if(!supabaseClient || !authSession?.access_token) throw new Error("Teacher online session is unavailable.");
+  // Keep the old browser backup before the remote state replaces DB.marks.
+  // Earlier versions reported a successful submit even though the Edge Function
+  // did not persist the __assessmentRecords namespace. This is the recovery path.
+  let localMarksBackup=null;
+  try{const raw=localStorage.getItem("dlbs:marks");if(raw)localMarksBackup=JSON.parse(raw);}catch(_){}
   const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"load",teacherId:session?.teacherId||undefined}});
   if(error){
     let detail="";
@@ -1317,6 +1322,38 @@ async function loadTeacherDataRemote(){
     if(Object.prototype.hasOwnProperty.call(state,k)) DB[k]=normalizeLoadedData(k,state[k]);
   }
   DB.graduatedStudents=Array.isArray(DB.graduatedStudents)?DB.graduatedStudents:[];
+  // Recover completed Assessment Record submissions from this teacher's
+  // browser backup, but only for the logged-in teacher's own assigned subjects.
+  const localAssessments=localMarksBackup?.__assessmentRecords||{};
+  const myClasses=Array.isArray(session?.classes)?session.classes:[];
+  const mySubjects=session?.subjects||{};
+  let recovered=false;
+  for(const cls of myClasses){
+    if(!BASIC_7_9_SUBJECTS || !["Basic 7","Basic 8","Basic 9"].includes(cls)) continue;
+    const allowed=(mySubjects[cls]||[]).map(x=>String(x).trim().toUpperCase());
+    const localClass=localAssessments?.[cls]||{};
+    for(const [term,subjectMap] of Object.entries(localClass)){
+      if(!subjectMap || typeof subjectMap!=="object") continue;
+      DB.marks.__assessmentRecords=DB.marks.__assessmentRecords||{};
+      DB.marks.__assessmentRecords[cls]=DB.marks.__assessmentRecords[cls]||{};
+      DB.marks.__assessmentRecords[cls][term]=DB.marks.__assessmentRecords[cls][term]||{};
+      for(const [subject,record] of Object.entries(subjectMap)){
+        const subjectKey=String(subject).trim().toUpperCase();
+        const authoredByMe=String(record?.submittedBy||"")===String(session?.teacherId||"")
+          || (record?.submittedByName && String(record.submittedByName).trim().toLowerCase()===String(session?.displayName||"").trim().toLowerCase());
+        if(!record?.submitted || !authoredByMe || !allowed.includes(subjectKey)) continue;
+        const current=DB.marks.__assessmentRecords[cls][term][subject]||{};
+        const students={...(current.students||{}),...(record.students||{})};
+        DB.marks.__assessmentRecords[cls][term][subject]={...current,...record,students};
+        recovered=true;
+      }
+    }
+  }
+  if(recovered){
+    const recoveredSave=await saveKey("marks",DB.marks);
+    if(recoveredSave) showToast("Your previously submitted assessment record was recovered and synchronized with the school database.");
+    else showToast("A previous assessment was found in this browser backup but could not yet synchronize. Keep this browser available and retry.");
+  }
   remoteReady=true;
   return data;
 }
