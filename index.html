@@ -4481,6 +4481,9 @@ attachHandlers= function(){
         activeClass:selectedClass,
         subjects:teacherSubjectMap(teacher),
         activeSubject:selectedSubject,
+        selectedSubject:selectedSubject,
+        teacherRole:teacher.teacherRole||teacher.role||"",
+        formMasterClass:teacher.formMasterClass||teacher.form_master_class||"",
         teacherId:teacher.id,
         authUserId:authSession.user.id,
         authEmail:profile.auth_email||boot.authEmail,
@@ -4860,9 +4863,12 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
 
   function isFormMasterFor(cls){
     const selectedRole=String(session?.selectedSubject||session?.activeSubject||session?.teacherRole||"").trim().toUpperCase();
+    const assignedFormMasterClass=String(session?.formMasterClass||session?.form_master_class||"").trim();
+    const hasFormMasterMarker=Array.isArray(session?.subjects?.[cls]) &&
+      session.subjects[cls].some(subject=>String(subject||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ")===FORM_MASTER_ROLE);
     return session?.role==="teacher" &&
       Array.isArray(session.classes) && session.classes.includes(cls) &&
-      (selectedRole===FORM_MASTER_ROLE || String(session?.formMasterClass||"").trim()===String(cls).trim());
+      (selectedRole===FORM_MASTER_ROLE || assignedFormMasterClass===String(cls).trim() || hasFormMasterMarker);
   }
 
   function studentAttendanceSummary(cls,sid){
@@ -5931,7 +5937,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" onclick="window.dlbsOpenFormMasterAssessment && window.dlbsOpenFormMasterAssessment(this.dataset.reviewAssessment)" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
@@ -6095,7 +6101,22 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const srt=document.getElementById("student-report-term");if(srt)srt.onchange=()=>{uiState.studentReportTerm=srt.value;render();};
     const dl=document.getElementById("download-report-btn");if(dl)dl.onclick=()=>{const term=uiState.studentReportTerm||TERMS.find(t=>(DB.reports[session.student.id]||{})[t]?.approved);drawTermlyReportPdf(session.student.id,term);};
     const gen=document.getElementById("auto-generate-termly-report");if(gen)gen.onclick=()=>generateTermlyReports(teacherActiveClass(),uiState.assessmentTerm||TERMS[0]);
-    document.querySelectorAll("[data-review-assessment]").forEach(el=>el.onclick=()=>{uiState.formMasterReviewSubject=el.dataset.reviewAssessment;render();});
+    document.querySelectorAll("[data-review-assessment]").forEach(el=>el.onclick=(event)=>{
+      event.preventDefault();
+      event.stopPropagation();
+      const subject=String(el.dataset.reviewAssessment||"").trim();
+      if(typeof window.dlbsOpenFormMasterAssessment==="function"){
+        window.dlbsOpenFormMasterAssessment(subject);
+      }else{
+        uiState.formMasterReviewSubject=subject;
+        render();
+        requestAnimationFrame(()=>{
+          const panel=document.getElementById("fm-assessment-review-panel");
+          if(panel) panel.scrollIntoView({behavior:"smooth",block:"start"});
+          else showToast("The assessment review panel could not be opened. Refresh and try again.");
+        });
+      }
+    });
     const reviewClose=document.querySelector("[data-review-close]");if(reviewClose)reviewClose.onclick=()=>{uiState.formMasterReviewSubject="";render();};
     document.querySelectorAll(".fm-assessment-edit").forEach(el=>el.oninput=()=>{
       const sid=el.dataset.fmStudent,row={};
