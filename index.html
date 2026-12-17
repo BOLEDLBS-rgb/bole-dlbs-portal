@@ -5731,9 +5731,9 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const marker = Object.entries(subjectMap).some(([className, subjects]) =>
       String(className).trim().toLowerCase() === target &&
       Array.isArray(subjects) &&
-      subjects.some(subject => String(subject || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ") === "FORM MASTER")
+      subjects.some(subject => String(subject || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ") === "FORM MASTER")
     );
-    const selectedRole = String(session?.selectedSubject || session?.activeSubject || session?.teacherRole || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ");
+    const selectedRole = String(session?.selectedSubject || session?.activeSubject || session?.teacherRole || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
     const explicitAssignment = assignedClass === target;
     const roleAssignment = selectedRole === "FORM MASTER" && classes.includes(target);
     const markerAssignment = marker && classes.includes(target);
