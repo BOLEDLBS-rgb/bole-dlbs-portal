@@ -4707,8 +4707,11 @@ async function init(){
   refreshStoredAges();
   render();
   setInterval(async ()=>{
-    const activeForm=document.querySelector('#modal-root form, #modal-root input:focus, #modal-root textarea:focus, #modal-root select:focus');
-    if(activeForm || uiState.showAddStudent || uiState.showAddTeacher || uiState.editingStudent || uiState.editingTeacher || uiState.editingReport || uiState.showManualPayment) return;
+    // Never replace the page while a teacher is working in the assessment grid.
+    // The grid is outside #modal-root, so the old guard missed it and erased unsaved marks.
+    const activeForm=document.querySelector('#modal-root form, #modal-root input:focus, #modal-root textarea:focus, #modal-root select:focus, .assessment-card input:focus, .assessment-card select:focus');
+    const assessmentWorkspace=document.querySelector('.assessment-card');
+    if(activeForm || assessmentWorkspace || uiState.showAddStudent || uiState.showAddTeacher || uiState.editingStudent || uiState.editingTeacher || uiState.editingReport || uiState.showManualPayment) return;
     if(!authSession) return;
     await loadAll(); refreshStoredAges(); render();
   }, 45000);
@@ -5664,6 +5667,20 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   function assessmentFor(cls,term,subject){
     return assessmentBucket(cls,term)[subject]||null;
   }
+  // Keep unfinished entries in this browser tab so ordinary re-renders or a
+  // browser refresh do not wipe the teacher's work. Drafts are cleared on submit.
+  function assessmentDraftKey(cls,term,subject){
+    return `dlbs:assessment-draft:${JSON.stringify([String(session?.teacherId||session?.displayName||'teacher'),String(cls),String(term),String(subject)])}`;
+  }
+  function readAssessmentDraft(cls,term,subject){
+    try{return JSON.parse(sessionStorage.getItem(assessmentDraftKey(cls,term,subject))||'{}')||{};}catch(e){return {};}
+  }
+  function writeAssessmentDraft(cls,term,subject,students){
+    try{sessionStorage.setItem(assessmentDraftKey(cls,term,subject),JSON.stringify(students));}catch(e){showToast('Draft storage is unavailable in this browser tab. Keep this page open until you save.');}
+  }
+  function clearAssessmentDraft(cls,term,subject){
+    try{sessionStorage.removeItem(assessmentDraftKey(cls,term,subject));}catch(e){}
+  }
   function assessmentSubjectsForClass(cls){
     const found=[];
     (DB.teachers||[]).forEach(t=>{
@@ -5761,7 +5778,8 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const rec=assessmentFor(cls,term,subject);
     const list=studentsInClass(cls);
     const submitted=!!rec?.submitted;
-    const rowFor=sid=>rec?.students?.[sid]||{};
+    const draft=submitted?{}:readAssessmentDraft(cls,term,subject);
+    const rowFor=sid=>({...((rec?.students?.[sid])||{}),...((draft?.[sid])||{})});
     return `<div class="card assessment-card">
       <div class="assessment-head">
         <div><h3>ASSESSMENT RECORD</h3><p class="card-sub">${esc(cls)} · ${esc(term)} · Subject: <b>${esc(subject)}</b></p></div>
@@ -5781,7 +5799,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         <td data-assessment-exam70="${esc(st.id)}">${t.exam70??'—'}</td><td data-assessment-overall="${esc(st.id)}">${t.overall??'—'}</td></tr>`}).join('')}
       </tbody></table></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;">
-        ${submitted?`<span class="help-note" style="margin-right:auto;">This subject has been submitted. If a correction is needed, ask the Form Master/Admin.</span>`:`<button class="btn btn-gold" id="assessment-save-submit">SAVE &amp; SUBMIT TO FORM MASTER</button>`}
+        ${submitted?`<span class="help-note" style="margin-right:auto;">This subject has been submitted. If a correction is needed, ask the Form Master/Admin.</span>`:`<span class="help-note" style="margin-right:auto;">Enter marks for all students. Your unfinished entries are kept in this browser tab until you save.</span><button class="btn btn-gold" id="assessment-save-submit">SAVE ALL &amp; SUBMIT TO FORM MASTER</button>`}
       </div>
     </div>`;
   }
@@ -5966,7 +5984,12 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       const rows={};inputs.forEach(el=>{const sid=el.dataset.assessmentStudent;rows[sid]=rows[sid]||{};rows[sid][el.dataset.assessmentField]=el.value;});
       Object.entries(rows).forEach(([sid,r])=>{const t=assessmentTotals(r);const set=(a,v)=>{const e=document.querySelector(`[data-assessment-${a}="${sid}"]`);if(e)e.textContent=v??"—";};set("total",t.total);set("class30",t.class30);set("exam70",t.exam70);set("overall",t.overall);});
     }
-    inputs.forEach(el=>el.oninput=preview);
+    inputs.forEach(el=>el.oninput=()=>{
+      preview();
+      const draft={};
+      inputs.forEach(field=>{const sid=field.dataset.assessmentStudent;draft[sid]=draft[sid]||{};draft[sid][field.dataset.assessmentField]=field.value;});
+      writeAssessmentDraft(teacherActiveClass(),document.getElementById("assessment-term")?.value||TERMS[0],document.getElementById("assessment-subject")?.value,draft);
+    });
     const save=document.getElementById("assessment-save-submit");if(save)save.onclick=async()=>{
       const cls=teacherActiveClass(),term=document.getElementById("assessment-term")?.value||TERMS[0],subject=document.getElementById("assessment-subject")?.value;
       if(!isBasicAssessmentClass(cls)||!teacherAssignedSubjects(cls).includes(subject)){showToast("You can only submit an assessment for your assigned subject in Basic 7, Basic 8 or Basic 9.");return;}
@@ -5977,7 +6000,8 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       rec.submitted=true;rec.submittedAt=new Date().toISOString();rec.submittedBy=session?.teacherId||"";rec.submittedByName=session?.displayName||"";rec.className=cls;rec.term=term;rec.subject=subject;
       assessmentBucket(cls,term)[subject]=rec;
       await saveAssessmentData();
-      showToast(`${subject} assessment submitted to the ${cls} Form Master.`);render();
+      clearAssessmentDraft(cls,term,subject);
+      showToast(`${subject} assessment for all ${list.length} students saved and submitted to the ${cls} Form Master.`);render();
     };
   };
 
