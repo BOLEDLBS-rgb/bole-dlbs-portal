@@ -1737,6 +1737,11 @@ function render(){
   // The Media & Gallery form is especially sensitive because a render destroys the
   // selected File object as well as anything typed into its fields.
   const focused = document.activeElement;
+  // Assessment marks are entered row-by-row. Realtime/background updates can
+  // request a render while a teacher is typing; replacing the app HTML at that
+  // moment destroys the active field and can make earlier entries appear lost.
+  // Keep the assessment editor mounted until focus leaves an actual score field.
+  if(view === "app" && focused && focused.classList?.contains("assessment-input")) return;
   if(focused && focused.closest && focused.closest("#admin-credentials-form")) return;
   if(view === "app" && subview === "media"){
     const mediaForm = document.getElementById("dlbs-media-form");
@@ -6089,12 +6094,15 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       const rows={};inputs.forEach(el=>{const sid=el.dataset.assessmentStudent;rows[sid]=rows[sid]||{};rows[sid][el.dataset.assessmentField]=el.value;});
       Object.entries(rows).forEach(([sid,r])=>{const t=assessmentTotals(r);const set=(a,v)=>{const e=document.querySelector(`[data-assessment-${a}="${sid}"]`);if(e)e.textContent=v??"—";};set("total",t.total);set("class30",t.class30);set("exam70",t.exam70);set("overall",t.overall);});
     }
-    inputs.forEach(el=>el.oninput=()=>{
+    const persistAssessmentDraft=()=>{
       preview();
       const draft={};
       inputs.forEach(field=>{const sid=field.dataset.assessmentStudent;draft[sid]=draft[sid]||{};draft[sid][field.dataset.assessmentField]=field.value;});
       writeAssessmentDraft(teacherActiveClass(),document.getElementById("assessment-term")?.value||TERMS[0],document.getElementById("assessment-subject")?.value,draft);
-    });
+    };
+    // Save every keystroke and committed value into this tab's draft so the
+    // whole class stays filled until the teacher explicitly submits it.
+    inputs.forEach(el=>{el.oninput=persistAssessmentDraft;el.onchange=persistAssessmentDraft;});
     const save=document.getElementById("assessment-save-submit");if(save)save.onclick=async()=>{
       const cls=teacherActiveClass(),term=document.getElementById("assessment-term")?.value||TERMS[0],subject=document.getElementById("assessment-subject")?.value;
       if(!isBasicAssessmentClass(cls)||!teacherAssignedSubjects(cls).includes(subject)){showToast("You can only submit an assessment for your assigned subject in Basic 7, Basic 8 or Basic 9.");return;}
