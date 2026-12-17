@@ -1343,8 +1343,11 @@ async function loadTeacherDataRemote(){
           || (record?.submittedByName && String(record.submittedByName).trim().toLowerCase()===String(session?.displayName||"").trim().toLowerCase());
         if(!record?.submitted || !authoredByMe || !allowed.includes(subjectKey)) continue;
         const current=DB.marks.__assessmentRecords[cls][term][subject]||{};
-        const students={...(current.students||{}),...(record.students||{})};
-        DB.marks.__assessmentRecords[cls][term][subject]={...current,...record,students};
+        // The online submission is authoritative. Never let an older browser backup
+        // overwrite a Form Master's later corrections or a newer server record.
+        if(current.submitted===true) continue;
+        const students={...(record.students||{}),...(current.students||{})};
+        DB.marks.__assessmentRecords[cls][term][subject]={...record,...current,submitted:true,students};
         recovered=true;
       }
     }
@@ -1431,17 +1434,23 @@ async function saveKey(key,val){
     return saved;
   }
   if(session?.role==="teacher" && supabaseClient && authSession){
-    let saved=false;
+    let saved=false, failureMessage="";
     try{ localStorage.setItem("dlbs:"+key,payload); }catch(e){}
     remoteWriteBusy=true;
     try{
-      const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"save",key,value:val,teacherId:session.teacherId}});
-      if(!error && data?.success) saved=true;
-      else if(error) console.error("Teacher data save failed",error);
-      else if(data?.error) console.error("Teacher data save rejected",data.error);
-    }catch(e){ console.error("Teacher data save failed",e); }
+      const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"save",key,value:val}});
+      if(!error && data?.success && data?.state?.saved===true) saved=true;
+      else if(error){
+        console.error("Teacher data save failed",error);
+        failureMessage=error.message||"The online database rejected the save.";
+        try{const response=error?.context;if(response&&typeof response.clone==="function"){const body=await response.clone().json();failureMessage=body?.error||body?.message||failureMessage;}}catch(_){}
+      }else{
+        failureMessage=data?.error||"The database did not confirm the write.";
+        console.error("Teacher data save rejected",failureMessage);
+      }
+    }catch(e){ console.error("Teacher data save failed",e);failureMessage=e?.message||"The online database could not be reached."; }
     finally{ remoteWriteBusy=false; }
-    if(!saved) showToast("Could not save to the online school database. Your browser kept a local backup.");
+    if(!saved) showToast(failureMessage||"Could not confirm the online save. Your browser kept a local backup; do not close this page until the issue is resolved.");
     return saved;
   }
   let saved=false;
@@ -5922,11 +5931,11 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}">VIEW</button>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}">VIEW</button>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
-    ${(()=>{const selected=submittedDetails.find(x=>x.subject===uiState.formMasterReviewSubject && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);const fields=[["individualTest",15],["groupWork",15],["classTest",15],["project",15]];const cells=fields.map(([key,max])=>`<td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="${key}" type="number" min="0" max="${max}" step="0.01" value="${r[key]??''}" style="width:82px;padding:6px;"></td>`).join("");return `<tr><td>${esc(st.name)}</td>${cells}<td data-fm-total="${esc(st.id)}">${esc(totals.total??'—')}</td><td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" style="width:82px;padding:6px;"></td><td data-fm-overall="${esc(st.id)}">${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" style="margin-top:16px;background:var(--paper);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — review and edit assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p><p class="help-note">Check each student's marks. Corrections are saved to the shared school database and recorded as Form Master edits.</p></div><button class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" id="fm-save-assessment-edits" data-fm-subject="${esc(selected.subject)}">SAVE FORM MASTER CORRECTIONS</button></div></div>`;})()}
+    ${(()=>{const selected=submittedDetails.find(x=>String(x.subject||"").trim().toUpperCase()===String(uiState.formMasterReviewSubject||"").trim().toUpperCase() && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);const fields=[["individualTest",15],["groupWork",15],["classTest",15],["project",15]];const cells=fields.map(([key,max])=>`<td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="${key}" type="number" min="0" max="${max}" step="0.01" value="${r[key]??''}" style="width:82px;padding:6px;"></td>`).join("");return `<tr><td>${esc(st.name)}</td>${cells}<td data-fm-total="${esc(st.id)}">${esc(totals.total??'—')}</td><td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" style="width:82px;padding:6px;"></td><td data-fm-overall="${esc(st.id)}">${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" style="margin-top:16px;background:var(--paper);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — review and edit assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p><p class="help-note">Review every student's marks and correct mistakes before forwarding this class to the Admin. Changes are verified in the shared school database and recorded as Form Master edits.</p></div><button type="button" class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button type="button" class="btn btn-gold" id="fm-save-assessment-edits" data-fm-subject="${esc(selected.subject)}">SAVE FORM MASTER CORRECTIONS</button></div></div>`;})()}
     ${reports.length?`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return `<tr><td>${esc(s.name)}</td><td>${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>`}).join('')}</tbody></table></div>`:''}
     </div>`;
   }
@@ -6086,8 +6095,15 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const srt=document.getElementById("student-report-term");if(srt)srt.onchange=()=>{uiState.studentReportTerm=srt.value;render();};
     const dl=document.getElementById("download-report-btn");if(dl)dl.onclick=()=>{const term=uiState.studentReportTerm||TERMS.find(t=>(DB.reports[session.student.id]||{})[t]?.approved);drawTermlyReportPdf(session.student.id,term);};
     const gen=document.getElementById("auto-generate-termly-report");if(gen)gen.onclick=()=>generateTermlyReports(teacherActiveClass(),uiState.assessmentTerm||TERMS[0]);
-    document.querySelectorAll("[data-review-assessment]").forEach(el=>el.onclick=()=>{uiState.formMasterReviewSubject=el.dataset.reviewAssessment;render();});
-    const reviewClose=document.querySelector("[data-review-close]");if(reviewClose)reviewClose.onclick=()=>{uiState.formMasterReviewSubject="";render();};
+    document.querySelectorAll("[data-review-assessment]").forEach(el=>el.onclick=(event)=>{
+      event.preventDefault();
+      event.stopPropagation();
+      const selectedSubject=String(el.dataset.reviewAssessment||"").trim();
+      if(!selectedSubject){showToast("The selected subject could not be identified. Please refresh and try again.");return;}
+      uiState.formMasterReviewSubject=selectedSubject;
+      render();
+    });
+    const reviewClose=document.querySelector("[data-review-close]");if(reviewClose)reviewClose.onclick=(event)=>{event.preventDefault();event.stopPropagation();uiState.formMasterReviewSubject="";render();};
     document.querySelectorAll(".fm-assessment-edit").forEach(el=>el.oninput=()=>{
       const sid=el.dataset.fmStudent,row={};
       document.querySelectorAll(`.fm-assessment-edit[data-fm-student="${sid}"]`).forEach(input=>row[input.dataset.fmField]=input.value);
@@ -6102,7 +6118,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       const students={...(previous.students||{})};let invalid=false;
       document.querySelectorAll(".fm-assessment-edit").forEach(input=>{
         const sid=input.dataset.fmStudent,field=input.dataset.fmField,raw=input.value.trim(),max=field==="examScore"?100:15;
-        if(raw!==""&&(!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>max))invalid=true;
+        if(raw===""||!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>max)invalid=true;
         students[sid]={...(students[sid]||{}),[field]:raw===""?null:Number(raw)};
       });
       if(invalid){showToast("Check the marks: class-work scores must be 0–15 and exam scores 0–100.");return;}
@@ -6110,9 +6126,11 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       fmSave.disabled=true;fmSave.textContent="SAVING CORRECTIONS…";
       try{
         const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"form_master_edit_assessment",className:cls,term,subject,record:updated}});
-        if(error||!data?.success)throw new Error(data?.error||error?.message||"The shared database did not confirm the correction.");
-        assessmentBucket(cls,term)[subject]=updated;
-        showToast("Form Master corrections saved successfully. The updated marks are now used for completion checks.");
+        if(error||!data?.success||data?.state?.saved!==true||data?.state?.verified!==true)throw new Error(data?.error||error?.message||"The shared database did not verify the correction.");
+        await loadTeacherDataRemote();
+        const confirmed=assessmentFor(cls,term,subject);
+        if(!confirmed?.formMasterEdited)throw new Error("The correction was not returned by the shared database. Please refresh and check before forwarding.");
+        showToast("Form Master corrections saved and verified in the shared database. The corrected marks are ready for report generation.");
         render();
       }catch(err){
         console.error("Form Master assessment edit failed",err);
@@ -6155,13 +6173,23 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
           showToast("The assessment did NOT reach the shared school database. Your draft has been kept; please retry when the connection is available.");
           return;
         }
+        // Reload from the server. A local success message is not enough: the
+        // assessment must be present in the teacher's authenticated remote view.
+        await loadTeacherDataRemote();
+        const confirmed=assessmentFor(cls,term,subject);
+        const confirmedAll=!!confirmed?.submitted && list.every(st=>{
+          const row=confirmed?.students?.[st.id]||{};
+          const totals=assessmentTotals(row);
+          return totals.total!==null && totals.exam70!==null;
+        });
+        if(!confirmedAll) throw new Error("Supabase did not return the complete saved assessment. Your draft has been kept; please contact the administrator before trying again.");
         clearAssessmentDraft(cls,term,subject);
         console.info("Assessment submission completed in",Date.now()-saveStarted,"ms");
         showToast(`Assessment for ${term} has been filled and sent to the ${cls} Form Master.`);render();
       }catch(error){
         console.error("Assessment submission failed",error);
         if(saveButton){saveButton.disabled=false;saveButton.textContent="SAVE ALL & SUBMIT TO FORM MASTER";}
-        showToast("Submission failed. Your draft has been kept. Please try again.");
+        showToast(error?.message||"Submission failed. Your draft has been kept. Please try again.");
       }
     };
   };
