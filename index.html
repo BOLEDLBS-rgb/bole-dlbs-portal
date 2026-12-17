@@ -5926,7 +5926,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
-    ${(()=>{const selected=submittedDetails.find(x=>x.subject===uiState.formMasterReviewSubject && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);return `<tr><td>${esc(st.name)}</td><td>${esc(r.individualTest??'—')}</td><td>${esc(r.groupWork??'—')}</td><td>${esc(r.classTest??'—')}</td><td>${esc(r.project??'—')}</td><td>${esc(totals.total??'—')}</td><td>${esc(r.examScore??'—')}</td><td>${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" style="margin-top:16px;background:var(--paper);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — submitted assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p></div><button class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;})()}
+    ${(()=>{const selected=submittedDetails.find(x=>x.subject===uiState.formMasterReviewSubject && (x.rec?.submitted || Object.keys(x.rec?.students||{}).length));if(!selected)return '';const rows=list.map(st=>{const r=selected.rec?.students?.[st.id]||{};const totals=assessmentTotals(r);const fields=[["individualTest",15],["groupWork",15],["classTest",15],["project",15]];const cells=fields.map(([key,max])=>`<td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="${key}" type="number" min="0" max="${max}" step="0.01" value="${r[key]??''}" style="width:82px;padding:6px;"></td>`).join("");return `<tr><td>${esc(st.name)}</td>${cells}<td data-fm-total="${esc(st.id)}">${esc(totals.total??'—')}</td><td><input class="fm-assessment-edit" data-fm-student="${esc(st.id)}" data-fm-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" style="width:82px;padding:6px;"></td><td data-fm-overall="${esc(st.id)}">${esc(totals.overall??'—')}</td></tr>`;}).join('');return `<div class="card" style="margin-top:16px;background:var(--paper);"><div class="row" style="justify-content:space-between;align-items:center;"><div><h4 style="font-family:'Fraunces',serif;color:var(--ink);">${esc(selected.subject)} — review and edit assessment</h4><p class="card-sub">Submitted by ${esc(selected.rec?.submittedByName||selected.teacher)} · ${esc(selected.submittedAt||'Submission date unavailable')}</p><p class="help-note">Check each student's marks. Corrections are saved to the shared school database and recorded as Form Master edits.</p></div><button class="btn btn-outline btn-sm" data-review-close>CLOSE</button></div><div class="ledger"><table><thead><tr><th>Student</th><th>Individual /15</th><th>Group /15</th><th>Class /15</th><th>Project /15</th><th>Total /60</th><th>Exam /100</th><th>Overall /100</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" id="fm-save-assessment-edits" data-fm-subject="${esc(selected.subject)}">SAVE FORM MASTER CORRECTIONS</button></div></div>`;})()}
     ${reports.length?`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return `<tr><td>${esc(s.name)}</td><td>${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>`}).join('')}</tbody></table></div>`:''}
     </div>`;
   }
@@ -6088,6 +6088,38 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const gen=document.getElementById("auto-generate-termly-report");if(gen)gen.onclick=()=>generateTermlyReports(teacherActiveClass(),uiState.assessmentTerm||TERMS[0]);
     document.querySelectorAll("[data-review-assessment]").forEach(el=>el.onclick=()=>{uiState.formMasterReviewSubject=el.dataset.reviewAssessment;render();});
     const reviewClose=document.querySelector("[data-review-close]");if(reviewClose)reviewClose.onclick=()=>{uiState.formMasterReviewSubject="";render();};
+    document.querySelectorAll(".fm-assessment-edit").forEach(el=>el.oninput=()=>{
+      const sid=el.dataset.fmStudent,row={};
+      document.querySelectorAll(`.fm-assessment-edit[data-fm-student="${sid}"]`).forEach(input=>row[input.dataset.fmField]=input.value);
+      const totals=assessmentTotals(row),total=document.querySelector(`[data-fm-total="${sid}"]`),overall=document.querySelector(`[data-fm-overall="${sid}"]`);
+      if(total)total.textContent=totals.total??"—";if(overall)overall.textContent=totals.overall??"—";
+    });
+    const fmSave=document.getElementById("fm-save-assessment-edits");
+    if(fmSave)fmSave.onclick=async()=>{
+      const cls=teacherActiveClass(),term=uiState.assessmentTerm||TERMS[0],subject=fmSave.dataset.fmSubject;
+      if(!isAssessmentFormMasterFor(cls)){showToast("Only this class's Form Master can edit submitted assessments.");return;}
+      const previous=assessmentFor(cls,term,subject);if(!previous){showToast("The submitted assessment could not be be found.");return;}
+      const students={...(previous.students||{})};let invalid=false;
+      document.querySelectorAll(".fm-assessment-edit").forEach(input=>{
+        const sid=input.dataset.fmStudent,field=input.dataset.fmField,raw=input.value.trim(),max=field==="examScore"?100:15;
+        if(raw!==""&&(!Number.isFinite(Number(raw))||Number(raw)<0||Number(raw)>max))invalid=true;
+        students[sid]={...(students[sid]||{}),[field]:raw===""?null:Number(raw)};
+      });
+      if(invalid){showToast("Check the marks: class-work scores must be 0–15 and exam scores 0–100.");return;}
+      const updated={...previous,students,formMasterEdited:true,formMasterEditedAt:new Date().toISOString(),formMasterEditedByName:session?.displayName||"Form Master"};
+      fmSave.disabled=true;fmSave.textContent="SAVING CORRECTIONS…";
+      try{
+        const {data,error}=await supabaseClient.functions.invoke("teacher-data",{body:{action:"form_master_edit_assessment",className:cls,term,subject,record:updated}});
+        if(error||!data?.success)throw new Error(data?.error||error?.message||"The shared database did not confirm the correction.");
+        assessmentBucket(cls,term)[subject]=updated;
+        showToast("Form Master corrections saved successfully. The updated marks are now used for completion checks.");
+        render();
+      }catch(err){
+        console.error("Form Master assessment edit failed",err);
+        fmSave.disabled=false;fmSave.textContent="SAVE FORM MASTER CORRECTIONS";
+        showToast(err.message||"Could not save corrections. Please try again.");
+      }
+    };
     document.querySelectorAll("[data-download-report]").forEach(el=>el.onclick=()=>{const [sid,term]=el.dataset.downloadReport.split("|");if(DB.reports[sid]?.[term]?.approved)drawTermlyReportPdf(sid,term);else showToast("This TERMLY REPORT is still awaiting Admin approval.");});
     const inputs=[...document.querySelectorAll(".assessment-input")];
     function preview(){
