@@ -5694,16 +5694,20 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   function clearAssessmentDraft(cls,term,subject){
     try{sessionStorage.removeItem(assessmentDraftKey(cls,term,subject));}catch(e){}
   }
-  function assessmentSubjectsForClass(cls){
+  function assessmentSubjectsForClass(cls,term){
     const found=[];
+    const add=sub=>{
+      const v=String(sub||"").trim();
+      if(!v || /form\s*master/i.test(v)) return;
+      if(!found.some(x=>x.toUpperCase()===v.toUpperCase())) found.push(v);
+    };
     (DB.teachers||[]).forEach(t=>{
       const list=Array.isArray(t?.subjects?.[cls])?t.subjects[cls]:[];
-      list.forEach(sub=>{
-        const v=String(sub||"").trim();
-        if(!v || /form\s*master/i.test(v)) return;
-        if(!found.some(x=>x.toUpperCase()===v.toUpperCase())) found.push(v);
-      });
+      list.forEach(add);
     });
+    // Keep submitted subject records visible even if the assignment list is stale.
+    const submitted=assessmentBucket(cls,term||TERMS[0]);
+    Object.keys(submitted||{}).forEach(add);
     return found;
   }
   function teacherAssignedSubjects(cls){
@@ -5766,7 +5770,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     return {present,total};
   }
   function allSubjectsSubmitted(cls,term){
-    const subjects=assessmentSubjectsForClass(cls), list=studentsInClass(cls);
+    const subjects=assessmentSubjectsForClass(cls,term), list=studentsInClass(cls);
     if(!subjects.length || !list.length) return {ok:false,subjects,missing:subjects};
     const missing=subjects.filter(sub=>{
       const rec=assessmentFor(cls,term,sub);
@@ -5779,7 +5783,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     });
     return {ok:missing.length===0,subjects,missing};
   }
-  async function saveAssessmentData(){ await saveKey("marks",DB.marks); }
+  async function saveAssessmentData(){ return await saveKey("marks",DB.marks); }
 
   function assessmentRecordView(){
     const cls=teacherActiveClass();
@@ -5822,15 +5826,20 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     if(!isBasicAssessmentClass(cls) || !isAssessmentFormMasterFor(cls)) return assessmentRecordView();
     const status=allSubjectsSubmitted(cls,term), list=studentsInClass(cls);
     const reports=list.map(s=>(DB.reports[s.id]||{})[term]).filter(r=>r?.generatedFromAssessments);
-    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
+    const submittedDetails=status.subjects.map(sub=>{
+      const rec=assessmentFor(cls,term,sub);
+      const complete=list.filter(st=>assessmentTotals(rec?.students?.[st.id]||{}).overall!==null).length;
+      return {subject:sub,rec,complete};
+    });
+    return `<div class="card form-master-assessment-workspace"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
       <div><h3>TERMLY REPORT GENERATION — ${esc(cls)}</h3><p class="card-sub">${esc(term)} · Form Master workspace</p></div>
       <span class="badge ${status.ok?'badge-approved':'badge-partial'}">${status.ok?'ALL SUBJECTS SUBMITTED':'WAITING FOR SUBJECTS'}</span>
     </div>
     <div class="row" style="margin:12px 0 16px;"><select id="assessment-fm-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
-    <button class="btn btn-gold" id="auto-generate-termly-report" ${status.ok?'':'disabled'}>AUTO GENERATE TERMLY REPORT</button></div>
+    <button class="btn btn-gold" id="auto-generate-termly-report" ${status.ok?'':'disabled'}>SAVE &amp; FORWARD TO ADMIN</button></div>
     ${status.ok?`<div class="payment-lock-open"><b>Ready for generation.</b> All assigned Basic 7–9 subjects have submitted complete assessment and exam scores for ${esc(cls)}.</div>`:`<div class="payment-lock-closed"><b>Not ready yet.</b><div style="margin-top:5px;">Waiting for: ${esc(status.missing.join(', ')||'subject submissions')}.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission status</h4>
-      <table><thead><tr><th>Subject</th><th>Submitted</th><th>Submitted by</th></tr></thead><tbody>${status.subjects.map(sub=>{const r=assessmentFor(cls,term,sub);return `<tr><td>${esc(sub)}</td><td>${r?.submitted?'<span class="badge badge-approved">YES</span>':'<span class="badge badge-pending">NO</span>'}</td><td>${esc(r?.submittedByName||'—')}</td></tr>`}).join('')}</tbody></table>
+      <table><thead><tr><th>Subject</th><th>Submitted</th><th>Students complete</th><th>Submitted by</th></tr></thead><tbody>${submittedDetails.map(({subject,rec,complete})=>`<tr><td><b>${esc(subject)}</b></td><td>${rec?.submitted?'<span class="badge badge-approved">YES</span>':'<span class="badge badge-pending">NO</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(rec?.submittedByName||'—')}</td></tr>`).join('')}</tbody></table>
     </div>
     ${reports.length?`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return `<tr><td>${esc(s.name)}</td><td>${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>`}).join('')}</tbody></table></div>`:''}
     </div>`;
@@ -5972,7 +5981,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   sectionTitle=function(role,sv){if(role==="teacher"&&sv==="assessment-record")return "ASSESSMENT RECORD";return _arTitle(role,sv);};
   const _arSection=renderSection;
   renderSection=function(role,sv){
-    if(role==="teacher"&&sv==="assessment-record") return isAssessmentFormMasterFor(teacherActiveClass()) ? (formMasterReportWorkspace() + (teacherAssignedSubjects(teacherActiveClass()).length ? assessmentRecordView() : "")) : assessmentRecordView();
+    if(role==="teacher"&&sv==="assessment-record") return isAssessmentFormMasterFor(teacherActiveClass()) ? formMasterReportWorkspace() : assessmentRecordView();
     if(role==="teacher"&&sv==="reports") return teacherTermlyReports();
     if(role==="student"&&sv==="reports") return termlyReportForStudent();
     return _arSection(role,sv);
@@ -6012,9 +6021,13 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       if(invalid){showToast("Complete every student and keep the class-work scores between 0–15 and the exam between 0–100.");return;}
       rec.submitted=true;rec.submittedAt=new Date().toISOString();rec.submittedBy=session?.teacherId||"";rec.submittedByName=session?.displayName||"";rec.className=cls;rec.term=term;rec.subject=subject;
       assessmentBucket(cls,term)[subject]=rec;
-      await saveAssessmentData();
+      const saved=await saveAssessmentData();
+      if(!saved){
+        showToast("The assessment is still in this browser, but it did NOT reach the shared school database. Your draft has been kept; please retry when the connection is available.");
+        return;
+      }
       clearAssessmentDraft(cls,term,subject);
-      showToast(`${subject} assessment for all ${list.length} students saved and submitted to the ${cls} Form Master.`);render();
+      showToast(`${subject} assessment for all ${list.length} students was saved online and submitted to the ${cls} Form Master.`);render();
     };
   };
 
