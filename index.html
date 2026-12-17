@@ -5826,23 +5826,47 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     if(!isBasicAssessmentClass(cls) || !isAssessmentFormMasterFor(cls)) return assessmentRecordView();
     const status=allSubjectsSubmitted(cls,term), list=studentsInClass(cls);
     const reports=list.map(s=>(DB.reports[s.id]||{})[term]).filter(r=>r?.generatedFromAssessments);
+    const normalizeSubject=value=>String(value||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
+    const assignedTeacherFor=sub=>{
+      const matches=(DB.teachers||[]).filter(t=>
+        Array.isArray(t?.subjects?.[cls]) && t.subjects[cls].some(x=>normalizeSubject(x)===normalizeSubject(sub))
+      );
+      return matches.map(t=>t.name||t.fullName||t.username).filter(Boolean).join(", ")||"Not assigned";
+    };
     const submittedDetails=status.subjects.map(sub=>{
       const rec=assessmentFor(cls,term,sub);
-      const complete=list.filter(st=>assessmentTotals(rec?.students?.[st.id]||{}).overall!==null).length;
-      return {subject:sub,rec,complete};
+      const complete=list.filter(st=>{
+        const totals=assessmentTotals(rec?.students?.[st.id]||{});
+        return totals.total!==null && totals.exam70!==null;
+      }).length;
+      const ready=!!rec?.submitted && complete===list.length && list.length>0;
+      const label=ready?"SUBMITTED":rec?.submitted?"SUBMITTED — INCOMPLETE":"AWAITING SUBMISSION";
+      const teacher=rec?.submittedByName||assignedTeacherFor(sub);
+      const submittedAt=rec?.submittedAt && Number.isFinite(Date.parse(rec.submittedAt))
+        ? new Date(rec.submittedAt).toLocaleString() : "";
+      return {subject:sub,rec,complete,ready,label,teacher,submittedAt};
     });
-    return `<div class="card form-master-assessment-workspace"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
-      <div><h3>TERMLY REPORT GENERATION — ${esc(cls)}</h3><p class="card-sub">${esc(term)} · Form Master workspace</p></div>
-      <span class="badge ${status.ok?'badge-approved':'badge-partial'}">${status.ok?'ALL SUBJECTS SUBMITTED':'WAITING FOR SUBJECTS'}</span>
+    const submittedCount=submittedDetails.filter(x=>x.ready).length;
+    const totalSubjects=submittedDetails.length;
+    const allReady=status.ok && totalSubjects>0;
+    return \`<div class="card form-master-assessment-workspace"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div><h3>TERMLY REPORT GENERATION — \${esc(cls)}</h3><p class="card-sub">\${esc(term)} · Form Master workspace</p></div>
+      <span class="badge \${allReady?'badge-approved':'badge-partial'}">\${allReady?'ALL SUBJECTS SUBMITTED':'SUBMISSIONS IN PROGRESS'}</span>
     </div>
-    <div class="row" style="margin:12px 0 16px;"><select id="assessment-fm-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
-    <button class="btn btn-gold" id="auto-generate-termly-report" ${status.ok?'':'disabled'}>SAVE &amp; FORWARD TO ADMIN</button></div>
-    ${status.ok?`<div class="payment-lock-open"><b>Ready for generation.</b> All assigned Basic 7–9 subjects have submitted complete assessment and exam scores for ${esc(cls)}.</div>`:`<div class="payment-lock-closed"><b>Not ready yet.</b><div style="margin-top:5px;">Waiting for: ${esc(status.missing.join(', ')||'subject submissions')}.</div></div>`}
-    <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission status</h4>
-      <table><thead><tr><th>Subject</th><th>Submitted</th><th>Students complete</th><th>Submitted by</th></tr></thead><tbody>${submittedDetails.map(({subject,rec,complete})=>`<tr><td><b>${esc(subject)}</b></td><td>${rec?.submitted?'<span class="badge badge-approved">YES</span>':'<span class="badge badge-pending">NO</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(rec?.submittedByName||'—')}</td></tr>`).join('')}</tbody></table>
+    <div class="row" style="margin:12px 0 10px;"><select id="assessment-fm-term">\${TERMS.map(t=>\`<option value="\${esc(t)}" \${t===term?'selected':''}>\${esc(t)}</option>\`).join('')}</select>
+      <span class="help-note" style="font-weight:700;">\${submittedCount} of \${totalSubjects} subjects completed</span>
+      \${allReady?'<button class="btn btn-gold" id="auto-generate-termly-report">SAVE &amp; FORWARD TO ADMIN</button>':''}
     </div>
-    ${reports.length?`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return `<tr><td>${esc(s.name)}</td><td>${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>`}).join('')}</tbody></table></div>`:''}
-    </div>`;
+    <div style="height:8px;background:var(--line);border-radius:20px;overflow:hidden;margin-bottom:14px;"><div style="height:100%;width:\${totalSubjects?Math.round(submittedCount/totalSubjects*100):0}%;background:var(--success,#23865b);border-radius:20px;"></div></div>
+    \${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':\`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div>\`}
+    <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
+      <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th></tr></thead><tbody>
+      \${submittedDetails.map(({subject,label,teacher,complete,submittedAt})=>\`<tr><td><b>\${esc(subject)}</b></td><td>\${esc(teacher)}</td><td>\${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>\${complete} / \${list.length}</td><td>\${esc(submittedAt||'—')}</td></tr>\`).join('')}
+      </tbody></table>
+      \${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
+    </div>
+    \${reports.length?\`<div class="card" style="margin-top:18px;background:var(--paper);"><h3>Generated reports</h3><p class="card-sub">These reports are now waiting for Admin review and approval.</p><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>\${list.map(s=>{const r=(DB.reports[s.id]||{})[term];return \`<tr><td>\${esc(s.name)}</td><td>\${r?.approved?'<span class="badge badge-approved">ADMIN APPROVED</span>':r?.generatedFromAssessments?'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>':'<span class="badge badge-pending">NOT GENERATED</span>'}</td></tr>\`}).join('')}</tbody></table></div>\`:''}
+    </div>\`;
   }
 
   function teacherTermlyReports(){
