@@ -6117,7 +6117,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         }
         clearAssessmentDraft(cls,term,subject);
         console.info("Assessment submission completed in",Date.now()-saveStarted,"ms");
-        showToast(`${subject} assessment for all ${list.length} students was saved online and submitted to the ${cls} Form Master.`);render();
+        showToast(`Assessment for ${term} has been filled and sent to the ${cls} Form Master.`);render();
       }catch(error){
         console.error("Assessment submission failed",error);
         if(saveButton){saveButton.disabled=false;saveButton.textContent="SAVE ALL & SUBMIT TO FORM MASTER";}
