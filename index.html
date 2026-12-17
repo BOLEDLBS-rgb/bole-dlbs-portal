@@ -3733,12 +3733,18 @@ function teacherDetailsModal(t){
     </form>
   </div></div>`;
 }
+function subjectAssignmentKey(value){return String(value||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");}
+function subjectAssignmentOwners(cls,subject,excludeTeacherId){
+  const key=subjectAssignmentKey(subject);
+  if(!key || /FORM\s*MASTER/.test(key)) return [];
+  return (DB.teachers||[]).filter(t=>t?.id!==excludeTeacherId && Array.isArray(t?.subjects?.[cls]) && t.subjects[cls].some(x=>subjectAssignmentKey(x)===key));
+}
 function populateEditTeacherSubjects(){
   const sel=document.getElementById("detail-t-classes"), wrap=document.getElementById("edit-basic-subjects-list");
   if(!sel||!wrap) return;
   const t=uiState.editingTeacher ? DB.teachers.find(x=>x.id===uiState.editingTeacher) : null;
   const selected=Array.from(sel.selectedOptions).map(o=>o.value).filter(c=>["Basic 7","Basic 8","Basic 9"].includes(c));
-  wrap.innerHTML=selected.length ? selected.map(cls=>`<div style="border:1px solid var(--line);padding:10px;border-radius:4px;margin-bottom:8px;background:var(--paper);"><b style="display:block;margin-bottom:7px;color:var(--ink);">${cls}</b><div class="pill-input">${BASIC_7_9_SUBJECTS.map(subject=>`<label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;margin-right:8px;margin-bottom:5px;"><input type="checkbox" data-edit-basic-subject="${cls}" value="${esc(subject)}" ${((t?.subjects?.[cls]||[]).includes(subject))?"checked":""}> ${esc(subject)}</label>`).join("")}</div></div>`).join("") : `<p class="help-note">Select Basic 7, Basic 8 or Basic 9 to assign subjects.</p>`;
+  wrap.innerHTML=selected.length ? selected.map(cls=>`<div style="border:1px solid var(--line);padding:10px;border-radius:4px;margin-bottom:8px;background:var(--paper);"><b style="display:block;margin-bottom:7px;color:var(--ink);">${cls}</b><div class="pill-input">${BASIC_7_9_SUBJECTS.map(subject=>{const owners=subjectAssignmentOwners(cls,subject,t?.id);const unavailable=owners.length>0;const ownerNames=owners.map(x=>x.name||x.fullName||x.username||"Another teacher").join(", ");return `<label title="${unavailable?`Already assigned to ${esc(ownerNames)}`:""}" style="font-size:12px;display:inline-flex;align-items:center;gap:5px;margin-right:8px;margin-bottom:5px;opacity:${unavailable?.5:1};"><input type="checkbox" data-edit-basic-subject="${cls}" value="${esc(subject)}" ${((t?.subjects?.[cls]||[]).includes(subject))?"checked":""} ${unavailable?"disabled":""}> ${esc(subject)}${unavailable?` <small>(assigned)</small>`:""}</label>`;}).join("")}</div></div>`).join("") : `<p class="help-note">Select Basic 7, Basic 8 or Basic 9 to assign subjects.</p>`;
 }
 const _baseAttachModalHandlers=attachModalHandlers;
 attachModalHandlers=function(){
@@ -3791,6 +3797,13 @@ attachModalHandlers=function(){
     if(!classes.length){showToast("Select at least one class for this teacher.");return;}
     const subjects={};
     ["Basic 7","Basic 8","Basic 9"].forEach(cls=>subjects[cls]=Array.from(document.querySelectorAll(`[data-edit-basic-subject="${cls}"]:checked`)).map(el=>el.value));
+    const conflicts=[];
+    ["Basic 7","Basic 8","Basic 9"].forEach(cls=>(subjects[cls]||[]).forEach(sub=>{
+      const owners=subjectAssignmentOwners(cls,sub,uiState.editingTeacher);
+      if(owners.length) conflicts.push(`${cls} — ${sub} (${owners.map(x=>x.name||x.username||"another teacher").join(", ")})`);
+    }));
+    if(conflicts.length){showToast("These subjects are already assigned. Each class can have only one subject teacher per subject: "+conflicts.join("; "));return;}
+    ["Basic 7","Basic 8","Basic 9"].forEach(cls=>{subjects[cls]=[...new Map((subjects[cls]||[]).map(x=>[subjectAssignmentKey(x),String(x).trim()])).values()];});
     const teacherDob=document.getElementById("detail-t-dob").value;
     const data={name:document.getElementById("detail-t-name").value.trim(),username:document.getElementById("detail-t-user").value.trim(),password:document.getElementById("detail-t-pass").value,dateOfBirth:teacherDob,dob:teacherDob,age:Number(calculateAgeFromDob(teacherDob)),contact:document.getElementById("detail-t-contact").value.trim(),appointmentDate:document.getElementById("detail-t-appointment").value,education:document.getElementById("detail-t-education").value.trim(),classes,subjects};
     if(uiState.editingTeacher){
@@ -6045,13 +6058,25 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
       if(invalid){showToast("Complete every student and keep the class-work scores between 0–15 and the exam between 0–100.");return;}
       rec.submitted=true;rec.submittedAt=new Date().toISOString();rec.submittedBy=session?.teacherId||"";rec.submittedByName=session?.displayName||"";rec.className=cls;rec.term=term;rec.subject=subject;
       assessmentBucket(cls,term)[subject]=rec;
-      const saved=await saveAssessmentData();
-      if(!saved){
-        showToast("The assessment is still in this browser, but it did NOT reach the shared school database. Your draft has been kept; please retry when the connection is available.");
-        return;
+      const saveButton=document.getElementById("assessment-save-submit");
+      if(saveButton){saveButton.disabled=true;saveButton.textContent="SAVING & SUBMITTING…";}
+      showToast("Submitting assessment to the shared school database. Please keep this page open.");
+      const saveStarted=Date.now();
+      try{
+        const saved=await saveAssessmentData();
+        if(!saved){
+          if(saveButton){saveButton.disabled=false;saveButton.textContent="SAVE ALL & SUBMIT TO FORM MASTER";}
+          showToast("The assessment did NOT reach the shared school database. Your draft has been kept; please retry when the connection is available.");
+          return;
+        }
+        clearAssessmentDraft(cls,term,subject);
+        console.info("Assessment submission completed in",Date.now()-saveStarted,"ms");
+        showToast(`${subject} assessment for all ${list.length} students was saved online and submitted to the ${cls} Form Master.`);render();
+      }catch(error){
+        console.error("Assessment submission failed",error);
+        if(saveButton){saveButton.disabled=false;saveButton.textContent="SAVE ALL & SUBMIT TO FORM MASTER";}
+        showToast("Submission failed. Your draft has been kept. Please try again.");
       }
-      clearAssessmentDraft(cls,term,subject);
-      showToast(`${subject} assessment for all ${list.length} students was saved online and submitted to the ${cls} Form Master.`);render();
     };
   };
 
