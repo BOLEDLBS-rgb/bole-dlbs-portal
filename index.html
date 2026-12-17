@@ -5931,7 +5931,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     ${allReady?'<div class="payment-lock-open"><b>Ready to forward.</b> Every assigned subject has submitted complete assessment and exam scores for this class.</div>':`<div class="payment-lock-closed"><b>Forwarding is not available yet.</b><div style="margin-top:5px;">The button will appear automatically after every assigned subject submits complete scores. Follow up with the teachers marked as awaiting or incomplete below.</div></div>`}
     <div style="margin-top:18px;"><h4 style="font-family:'Fraunces',serif;color:var(--ink);">Subject submission tracker</h4>
       <table><thead><tr><th>Subject</th><th>Assigned teacher</th><th>Status</th><th>Students complete</th><th>Submitted at</th><th>Action</th></tr></thead><tbody>
-      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button>':'—'}</td></tr>`).join('')}
+      ${submittedDetails.map(({subject,rec,label,teacher,complete,submittedAt})=>`<tr><td><b>${esc(subject)}</b></td><td>${esc(teacher)}</td><td>${label==='SUBMITTED'?'<span class="badge badge-approved">SUBMITTED</span>':label==='SUBMITTED — INCOMPLETE'?'<span class="badge badge-partial">INCOMPLETE</span>':'<span class="badge badge-pending">AWAITING</span>'}</td><td>${complete} / ${list.length}</td><td>${esc(submittedAt||'—')}</td><td>${rec?.submitted || Object.keys(rec?.students||{}).length?'<button type="button" class="btn btn-outline btn-sm" data-review-assessment="${esc(subject)}" onclick="window.dlbsOpenFormMasterAssessment && window.dlbsOpenFormMasterAssessment(this.dataset.reviewAssessment)" aria-label="View and edit '+esc(subject)+' assessment">VIEW</button>':'—'}</td></tr>`).join('')}
       </tbody></table>
       ${!totalSubjects?'<div class="empty"><b>No subject assignments found</b>Ask the Admin to assign the Basic 7–9 subject teachers for this class.</div>':''}
     </div>
@@ -6245,6 +6245,33 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const s=session?.student;if(!s)return;const term=uiState.studentReportTerm||TERMS.find(t=>(DB.reports[s.id]||{})[t]?.approved);drawTermlyReportPdf(s.id,term);
   };
   window.PPSAssessmentSystem={assessmentStore,assessmentTotals,gradeDetails,allSubjectsSubmitted,generateTermlyReports,drawTermlyReportPdf};
+
+  // This function is deliberately exposed from inside this module so it retains
+  // access to this module's uiState, assessmentFor(), and render() closures.
+  // A handler added in a separate script cannot access the top-level lexical
+  // state declared by the portal's main script.
+  window.dlbsOpenFormMasterAssessment = function(subject){
+    const chosen=String(subject||"").trim();
+    if(!chosen){showToast("Please select a submitted subject to review.");return;}
+    const cls=teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
+    if(!isAssessmentFormMasterFor(cls)){
+      showToast("Only this class's Form Master can review submitted assessments.");return;
+    }
+    const record=assessmentFor(cls,term,chosen);
+    if(!record || !(record.submitted || Object.keys(record.students||{}).length)){
+      showToast("No submitted assessment was found for "+chosen+" in "+term+".");return;
+    }
+    uiState.formMasterReviewSubject=chosen;
+    render();
+    requestAnimationFrame(()=>{
+      const panel=document.getElementById("fm-assessment-review-panel");
+      if(panel){panel.scrollIntoView({behavior:"smooth",block:"start"});panel.focus({preventScroll:true});}
+      else{
+        showToast("The "+chosen+" assessment could not be displayed. Refresh the page and try again.");
+        console.error("Form Master assessment panel missing",{subject:chosen,className:cls,term});
+      }
+    });
+  };
   setTimeout(()=>{if(typeof render==="function")render();},120);
 })();
 
@@ -7865,34 +7892,7 @@ attachHandlers=function(){
 })();
 
 
-  // Reliable Form Master VIEW action: delegate at document capture phase so later
-  // handler wrappers or surrounding forms cannot swallow the click. The selected
-  // subject is rendered as an editable assessment panel below the tracker.
-  if (!window.__dlbsFormMasterViewHandlerInstalled) {
-    window.__dlbsFormMasterViewHandlerInstalled = true;
-    document.addEventListener("click", function(event) {
-      const button = event.target && event.target.closest
-        ? event.target.closest("button[data-review-assessment]") : null;
-      if (!button) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      const subject = button.getAttribute("data-review-assessment");
-      if (!subject) return;
-      uiState.formMasterReviewSubject = subject;
-      render();
-      requestAnimationFrame(() => {
-        const panel = document.getElementById("fm-assessment-review-panel");
-        if (panel) {
-          panel.scrollIntoView({behavior:"smooth", block:"start"});
-          panel.focus({preventScroll:true});
-        } else {
-          showToast("The assessment record could not be displayed. Refresh the Form Master page and try again.");
-          console.error("Form Master VIEW: selected record panel was not rendered", {subject, className:teacherActiveClass(), term:uiState.assessmentTerm||TERMS[0]});
-        }
-      });
-    }, true);
-  }
+
 </script>
 
 
