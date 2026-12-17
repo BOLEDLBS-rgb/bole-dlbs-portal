@@ -5720,12 +5720,24 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   // Expose it safely here so the Assessment/Termly Report workspace does not
   // fail when the teacher clicks either navigation item.
   const isAssessmentFormMasterFor = cls => {
-    try {
-      return !!(window.PPSAcademicUpgrade && typeof window.PPSAcademicUpgrade.isFormMasterFor === "function"
-        && window.PPSAcademicUpgrade.isFormMasterFor(cls));
-    } catch (e) {
-      return false;
-    }
+    // The authenticated teacher record's explicit Form Master class is the
+    // authoritative assignment. Do not make Form Master access depend on the
+    // currently selected subject (which may be GONJA, Computing, etc.).
+    const target = String(cls || "").trim().toLowerCase();
+    if (!target || session?.role !== "teacher") return false;
+    const assignedClass = String(session?.formMasterClass || session?.form_master_class || "").trim().toLowerCase();
+    const classes = Array.isArray(session?.classes) ? session.classes.map(v => String(v || "").trim().toLowerCase()) : [];
+    const subjectMap = session?.subjects && typeof session.subjects === "object" ? session.subjects : {};
+    const marker = Object.entries(subjectMap).some(([className, subjects]) =>
+      String(className).trim().toLowerCase() === target &&
+      Array.isArray(subjects) &&
+      subjects.some(subject => String(subject || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ") === "FORM MASTER")
+    );
+    const selectedRole = String(session?.selectedSubject || session?.activeSubject || session?.teacherRole || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\\s+/g, " ");
+    const explicitAssignment = assignedClass === target;
+    const roleAssignment = selectedRole === "FORM MASTER" && classes.includes(target);
+    const markerAssignment = marker && classes.includes(target);
+    return (explicitAssignment && (classes.includes(target) || assignedClass === target)) || roleAssignment || markerAssignment;
   };
   const formMasterClassForSession = () => {
     const explicit = String(session?.formMasterClass || session?.form_master_class || "").trim();
