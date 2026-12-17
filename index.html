@@ -5850,7 +5850,9 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const list=studentsInClass(cls);
     const submitted=!!rec?.submitted;
     const draft=submitted?{}:readAssessmentDraft(cls,term,subject);
-    const rowFor=sid=>({...((rec?.students?.[sid])||{}),...((draft?.[sid])||{})});
+    // Once submitted, clear the visible entry grid. The submitted marks remain
+    // safely stored in DB for the Form Master; only the teacher's input view is reset.
+    const rowFor=sid=>submitted?{}:{...((rec?.students?.[sid])||{}),...((draft?.[sid])||{})};
     return `<div class="card assessment-card">
       <div class="assessment-head">
         <div><h3>ASSESSMENT RECORD</h3><p class="card-sub">${esc(cls)} · ${esc(term)} · Subject: <b>${esc(subject)}</b></p></div>
@@ -5861,7 +5863,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         <select id="assessment-subject">${assigned.map(s=>`<option value="${esc(s)}" ${s===subject?'selected':''}>${esc(s)}</option>`).join('')}</select>
         <select id="assessment-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
       </div>
-      <p class="help-note">Enter only 0–15 for the four class-assessment components and 0–100 for the End of Term Exam. The totals and 30%/70% scaling are automatic.</p>
+      ${submitted?'<div class="alert alert-success" style="margin:12px 0;padding:14px;border-radius:10px;"><b>ASSESSMENT SUBMITTED</b><br>Assessment for this term has been filled and sent to the Form Master. Your entry form has been cleared. The submitted marks remain available to the Form Master for review.</div>':'<p class="help-note">Enter only 0–15 for the four class-assessment components and 0–100 for the End of Term Exam. The totals and 30%/70% scaling are automatic.</p>'}
       <div class="ledger"><table class="assessment-table"><thead><tr><th>Student</th><th>Individual Test<br>/15</th><th>Group Work<br>/15</th><th>Class Test<br>/15</th><th>Project<br>/15</th><th>Total<br>/60</th><th>Class Score<br>30%</th><th>End of Term Exam<br>/100</th><th>Exam<br>70%</th><th>Overall Total<br>/100</th></tr></thead><tbody>
       ${list.map(st=>{const r=rowFor(st.id),t=assessmentTotals(r);return `<tr><td><b>${esc(st.name)}</b></td>
         ${COMPONENTS.map(([key])=>`<td><input class="assessment-input" data-assessment-student="${esc(st.id)}" data-assessment-field="${key}" type="number" min="0" max="15" step="0.01" value="${r[key]??''}" ${submitted?'disabled':''}></td>`).join('')}
@@ -5870,7 +5872,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         <td data-assessment-exam70="${esc(st.id)}">${t.exam70??'—'}</td><td data-assessment-overall="${esc(st.id)}">${t.overall??'—'}</td></tr>`}).join('')}
       </tbody></table></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px;">
-        ${submitted?`<span class="help-note" style="margin-right:auto;">This subject has been submitted. If a correction is needed, ask the Form Master/Admin.</span>`:`<span class="help-note" style="margin-right:auto;">Enter marks for all students. Your unfinished entries are kept in this browser tab until you save.</span><button class="btn btn-gold" id="assessment-save-submit">SAVE ALL &amp; SUBMIT TO FORM MASTER</button>`}
+        ${submitted?`<span class="help-note" style="margin-right:auto;">Submission completed for ${esc(term)}. The saved marks are retained for Form Master review. For corrections, contact the Form Master/Admin.</span>`:`<span class="help-note" style="margin-right:auto;">Enter marks for all students. Your unfinished entries are kept in this browser tab until you save.</span><button class="btn btn-gold" id="assessment-save-submit">SAVE ALL &amp; SUBMIT TO FORM MASTER</button>`}
       </div>
     </div>`;
   }
