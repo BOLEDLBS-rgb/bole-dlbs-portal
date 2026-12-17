@@ -3733,7 +3733,11 @@ function teacherDetailsModal(t){
     </form>
   </div></div>`;
 }
-function subjectAssignmentKey(value){return String(value||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");}
+function subjectAssignmentKey(value){
+  const key=String(value||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
+  const aliases={"ENGLISH":"ENGLISH LANGUAGE","INTEGRATED SCIENCE":"INTERGRATED SCIENCE","CAREER TECHNOLOGY":"CARIER TECHNOLOGY","GONLA":"GONJA"};
+  return aliases[key]||key;
+}
 function subjectAssignmentOwners(cls,subject,excludeTeacherId){
   const key=subjectAssignmentKey(subject);
   if(!key || /FORM\s*MASTER/.test(key)) return [];
@@ -3744,7 +3748,7 @@ function populateEditTeacherSubjects(){
   if(!sel||!wrap) return;
   const t=uiState.editingTeacher ? DB.teachers.find(x=>x.id===uiState.editingTeacher) : null;
   const selected=Array.from(sel.selectedOptions).map(o=>o.value).filter(c=>["Basic 7","Basic 8","Basic 9"].includes(c));
-  wrap.innerHTML=selected.length ? selected.map(cls=>`<div style="border:1px solid var(--line);padding:10px;border-radius:4px;margin-bottom:8px;background:var(--paper);"><b style="display:block;margin-bottom:7px;color:var(--ink);">${cls}</b><div class="pill-input">${BASIC_7_9_SUBJECTS.map(subject=>{const owners=subjectAssignmentOwners(cls,subject,t?.id);const unavailable=owners.length>0;const ownerNames=owners.map(x=>x.name||x.fullName||x.username||"Another teacher").join(", ");return `<label title="${unavailable?`Already assigned to ${esc(ownerNames)}`:""}" style="font-size:12px;display:inline-flex;align-items:center;gap:5px;margin-right:8px;margin-bottom:5px;opacity:${unavailable?.5:1};"><input type="checkbox" data-edit-basic-subject="${cls}" value="${esc(subject)}" ${((t?.subjects?.[cls]||[]).includes(subject))?"checked":""} ${unavailable?"disabled":""}> ${esc(subject)}${unavailable?` <small>(assigned)</small>`:""}</label>`;}).join("")}</div></div>`).join("") : `<p class="help-note">Select Basic 7, Basic 8 or Basic 9 to assign subjects.</p>`;
+  wrap.innerHTML=selected.length ? selected.map(cls=>`<div style="border:1px solid var(--line);padding:10px;border-radius:4px;margin-bottom:8px;background:var(--paper);"><b style="display:block;margin-bottom:7px;color:var(--ink);">${cls}</b><div class="pill-input">${BASIC_7_9_SUBJECTS.map(subject=>{const owners=subjectAssignmentOwners(cls,subject,t?.id);const unavailable=owners.length>0;const alreadyOnThisTeacher=(t?.subjects?.[cls]||[]).some(x=>subjectAssignmentKey(x)===subjectAssignmentKey(subject));const ownerNames=owners.map(x=>x.name||x.fullName||x.username||"Another teacher").join(", ");return `<label title="${unavailable?`Already assigned to ${esc(ownerNames)}`:""}" style="font-size:12px;display:inline-flex;align-items:center;gap:5px;margin-right:8px;margin-bottom:5px;opacity:${unavailable?.5:1};"><input type="checkbox" data-edit-basic-subject="${cls}" value="${esc(subject)}" ${alreadyOnThisTeacher?"checked":""} ${unavailable&&!alreadyOnThisTeacher?"disabled":""}> ${esc(subject)}${unavailable?` <small>(assigned)</small>`:""}</label>`;}).join("")}</div></div>`).join("") : `<p class="help-note">Select Basic 7, Basic 8 or Basic 9 to assign subjects.</p>`;
 }
 const _baseAttachModalHandlers=attachModalHandlers;
 attachModalHandlers=function(){
