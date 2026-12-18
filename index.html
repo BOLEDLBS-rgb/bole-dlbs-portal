@@ -1972,12 +1972,6 @@ function adminOverview(){
   DB.students.forEach(s=>{ if(s.status!=="left" && feeBalance(s.id).balance>0) owingCount++; });
   const pendingPayments = Object.values(DB.feeRecords).flat().filter(r=>r.status==="pending").length;
   return `
-  <div class="card" style="margin-bottom:18px;border:1px solid var(--gold);background:linear-gradient(120deg,rgba(212,175,55,.12),transparent);">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:14px;">
-      <div><h3 style="margin:0 0 5px;">Students Under Scholarship</h3><p class="card-sub" style="margin:0;">Manage scholarship awards, fees waived and parent refunds.</p></div>
-      <button class="btn btn-gold" type="button" data-subview="scholarships">Open Scholarship Register</button>
-    </div>
-  </div>
   <div class="grid-3" style="margin-bottom:20px;">
     <div class="stat"><div class="n">${totalStudents}</div><div class="l">Enrolled Students</div></div>
     <div class="stat"><div class="n">${totalTeachers}</div><div class="l">Teacher Accounts</div></div>
@@ -2130,7 +2124,7 @@ function adminScholarships(){
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between">
-      <div><h3>Scholarship register</h3><p class="card-sub">Award one child's school-fee scholarship under the three-children promotion. Any confirmed fees already received are recorded as a refund owed to the parent.</p></div>
+      <div><h3>Scholarship register</h3><p class="card-sub">Award one child's school-fee scholarship under the three-children promotion. All registered students appear in Add student. Confirmed payments remain in the payment history, while the amount due back to the parent is recorded as a scholarship refund and deducted from net fees retained.</p></div>
       <button class="btn btn-gold btn-sm" id="scholarship-add-toggle">${selected?"Close student list":"+ Add student"}</button>
     </div>
     ${selected?`
@@ -2197,7 +2191,7 @@ function adminFeeRecords(){
       const recs = DB.feeRecords[s.id]||[];
       const scholarship=activeScholarship(s.id);
       const refundOutstanding=scholarship?Math.max(0,Number(scholarship.refundAmount||0)-Number(scholarship.refundPaid||0)):0;
-      const netRetained=Math.max(0,paid-refundOutstanding);
+      const netRetained=Math.max(0,paid-Number(scholarship.refundAmount||0));
       return `
       <div class="card" style="background:var(--paper);box-shadow:none;">
         <div class="row" style="justify-content:space-between;">
@@ -6966,7 +6960,7 @@ body.dlbs-theme-navy .shell textarea{
   const oldNavItemsFor=navItemsFor;
   navItemsFor=function(role){
     const items=oldNavItemsFor(role);
-    if(role==="admin") return [...items,["teacher-attendance","Teacher Attendance"]];
+    if(role==="admin") return [...items,["scholarships","Students Under Scholarship"],["teacher-attendance","Teacher Attendance"]];
     if(role==="teacher") return [...items,["teacher-attendance","Teacher Attendance"]];
     return items;
   };
@@ -7040,6 +7034,11 @@ adminOverview = function(){
     return b.due > 0 && b.balance <= 0;
   });
   const totalReceived = studentsWhoPaid.reduce((sum, s) => sum + Number(feeBalance(s.id).paid || 0), 0);
+  const activeScholarshipAwards = Object.values(DB.scholarships || {}).filter(a => a && a.active !== false);
+  const scholarshipRefundTotal = activeScholarshipAwards.reduce((sum, a) => sum + Number(a.refundAmount || 0), 0);
+  const scholarshipRefundOutstanding = activeScholarshipAwards.reduce((sum, a) => sum + Math.max(0, Number(a.refundAmount || 0) - Number(a.refundPaid || 0)), 0);
+  const scholarshipRefundPaid = Math.max(0, scholarshipRefundTotal - scholarshipRefundOutstanding);
+  const netFeesRetained = Math.max(0, totalReceived - scholarshipRefundTotal);
   const pendingPayments = Object.values(DB.feeRecords || {}).flat().filter(r => r && r.status === "pending").length;
   const attendanceRate = studentsOnRegister ? Math.round((presentToday / studentsOnRegister) * 100) : 0;
   const money = n => Number(n || 0).toLocaleString("en-GH", {style:"currency", currency:"GHS", maximumFractionDigits:2});
@@ -7082,9 +7081,12 @@ adminOverview = function(){
     </div>
     <div class="card">
       <h3 style="margin-top:0;">Fee collection</h3>
-      <div style="font-size:25px;font-weight:800;color:#168653;">${money(totalReceived)}</div>
-      <div class="card-sub">Total fees received from confirmed payments</div>
-      <div style="display:flex;justify-content:space-between;margin-top:12px;"><span>Students who have paid</span><b>${studentsWhoPaid.length}</b></div>
+      <div style="font-size:25px;font-weight:800;color:#168653;">${money(netFeesRetained)}</div>
+      <div class="card-sub">Net fees retained after scholarship refunds owed are deducted</div>
+      <div style="display:flex;justify-content:space-between;margin-top:12px;"><span>Gross confirmed fees received</span><b>${money(totalReceived)}</b></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Scholarship refunds paid</span><b>${money(scholarshipRefundPaid)}</b></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Scholarship refunds outstanding</span><b>${money(scholarshipRefundOutstanding)}</b></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Students who have paid</span><b>${studentsWhoPaid.length}</b></div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Fully paid students</span><b>${fullyPaidStudents.length}</b></div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Students owing</span><b>${owingStudents.length}</b></div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;"><span>Outstanding balance</span><b>${money(totalOutstanding)}</b></div>
