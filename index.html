@@ -1278,6 +1278,7 @@ async function loadStudentDataRemote(name, cls, password){
   DB.marks=normalizeLoadedData("marks",state.marks||{});
   DB.feeStructure=normalizeLoadedData("feeStructure",state.feeStructure||{});
   DB.feeRecords=normalizeLoadedData("feeRecords",state.feeRecords||{});
+  DB.scholarships=normalizeLoadedData("scholarships",state.scholarships||{});
   DB.news=normalizeLoadedData("news",state.news||[]);
   DB.books=normalizeLoadedData("books",state.books||[]);
   DB.onlineClasses=normalizeLoadedData("onlineClasses",state.onlineClasses||[]);
@@ -1468,6 +1469,7 @@ async function saveKey(key,val){
   }
   if(!saved && window.storage && typeof window.storage.set === "function") { try{ await window.storage.set("dlbs:"+key,payload,true); saved=true; }catch(e){} }
   if(!saved) showToast("Could not reach the online database. Your browser kept a local backup.");
+  return saved;
 }
 async function refresh(spin){
   if(spin){
@@ -2594,8 +2596,11 @@ function studentRegister(){
 function studentFees(){
   const s = session.student;
   const {due,paid,balance} = feeBalance(s.id);
+  const scholarship=activeScholarship(s.id);
+  const refundOutstanding=scholarship?Math.max(0,Number(scholarship.refundAmount||0)-Number(scholarship.refundPaid||0)):0;
   const recs = (DB.feeRecords[s.id]||[]).slice().reverse();
   return `
+  ${scholarship?`<div class="card" style="border-left:4px solid var(--green)"><h3>School-fee scholarship awarded</h3><p class="card-sub">Your school fees are covered under the school’s three-children promotion. Fee status: <b>Scholarship</b>.</p><p>Confirmed fees previously paid: <b>GHS ${paid.toFixed(2)}</b>. Parent refund outstanding: <b>GHS ${refundOutstanding.toFixed(2)}</b>${refundOutstanding>0?". The school has recorded this amount for refund to the parent.":". No parent refund is outstanding."}</p></div>`:""}
   <div class="grid-3" style="margin-bottom:20px;">
     <div class="stat"><div class="n">GHS ${due}</div><div class="l">Total fee due (${s.class})</div></div>
     <div class="stat"><div class="n">GHS ${paid}</div><div class="l">Amount paid</div></div>
