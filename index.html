@@ -5720,24 +5720,38 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   // Expose it safely here so the Assessment/Termly Report workspace does not
   // fail when the teacher clicks either navigation item.
   const isAssessmentFormMasterFor = cls => {
-    // The authenticated teacher record's explicit Form Master class is the
-    // authoritative assignment. Do not make Form Master access depend on the
-    // currently selected subject (which may be GONJA, Computing, etc.).
-    const target = String(cls || "").trim().toLowerCase();
+    // Resolve the Form Master assignment from the freshly loaded school teacher
+    // record first. The selected subject is independent and must never decide
+    // whether a Form Master can review another teacher's submitted assessment.
+    const normalize = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const target = normalize(cls);
     if (!target || session?.role !== "teacher") return false;
-    const assignedClass = String(session?.formMasterClass || session?.form_master_class || "").trim().toLowerCase();
-    const classes = Array.isArray(session?.classes) ? session.classes.map(v => String(v || "").trim().toLowerCase()) : [];
-    const subjectMap = session?.subjects && typeof session.subjects === "object" ? session.subjects : {};
+    const teacherRows = Array.isArray(DB?.teachers) ? DB.teachers : [];
+    const rawTeacher = teacherRows.find(t =>
+      (session?.teacherId && String(t?.id || "") === String(session.teacherId)) ||
+      (session?.authUserId && String(t?.authUserId || t?.auth_user_id || "") === String(session.authUserId))
+    );
+    const teacher = rawTeacher && typeof canonicalizeTeacherRecord === "function"
+      ? canonicalizeTeacherRecord(rawTeacher) : (rawTeacher || {});
+    const dbAssignedClass = normalize(teacher?.formMasterClass || teacher?.form_master_class);
+    const sessionAssignedClass = normalize(session?.formMasterClass || session?.form_master_class);
+    const assignedClass = dbAssignedClass || sessionAssignedClass;
+    const classes = new Set([
+      ...(Array.isArray(session?.classes) ? session.classes : []),
+      ...(Array.isArray(teacher?.classes) ? teacher.classes : [])
+    ].map(normalize));
+    const subjectMap = teacher?.subjects && typeof teacher.subjects === "object"
+      ? teacher.subjects
+      : (session?.subjects && typeof session.subjects === "object" ? session.subjects : {});
     const marker = Object.entries(subjectMap).some(([className, subjects]) =>
-      String(className).trim().toLowerCase() === target &&
+      normalize(className) === target &&
       Array.isArray(subjects) &&
       subjects.some(subject => String(subject || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ") === "FORM MASTER")
     );
-    const selectedRole = String(session?.selectedSubject || session?.activeSubject || session?.teacherRole || "").trim().toUpperCase().replace(/[._-]+/g, " ").replace(/\s+/g, " ");
-    const explicitAssignment = assignedClass === target;
-    const roleAssignment = selectedRole === "FORM MASTER" && classes.includes(target);
-    const markerAssignment = marker && classes.includes(target);
-    return (explicitAssignment && (classes.includes(target) || assignedClass === target)) || roleAssignment || markerAssignment;
+    // An explicit class assignment is sufficient even if the Form Master
+    // marker was omitted from the teacher's subject list. The marker is also
+    // accepted when the stored class list confirms that same class.
+    return (assignedClass === target && classes.has(target)) || (marker && classes.has(target));
   };
   const formMasterClassForSession = () => {
     const explicit = String(session?.formMasterClass || session?.form_master_class || "").trim();
