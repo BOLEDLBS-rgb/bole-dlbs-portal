@@ -1972,6 +1972,12 @@ function adminOverview(){
   DB.students.forEach(s=>{ if(s.status!=="left" && feeBalance(s.id).balance>0) owingCount++; });
   const pendingPayments = Object.values(DB.feeRecords).flat().filter(r=>r.status==="pending").length;
   return `
+  <div class="card" style="margin-bottom:18px;border:1px solid var(--gold);background:linear-gradient(120deg,rgba(212,175,55,.12),transparent);">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:14px;">
+      <div><h3 style="margin:0 0 5px;">Students Under Scholarship</h3><p class="card-sub" style="margin:0;">Manage scholarship awards, fees waived and parent refunds.</p></div>
+      <button class="btn btn-gold" type="button" data-subview="scholarships">Open Scholarship Register</button>
+    </div>
+  </div>
   <div class="grid-3" style="margin-bottom:20px;">
     <div class="stat"><div class="n">${totalStudents}</div><div class="l">Enrolled Students</div></div>
     <div class="stat"><div class="n">${totalTeachers}</div><div class="l">Teacher Accounts</div></div>
