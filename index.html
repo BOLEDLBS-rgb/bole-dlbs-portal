@@ -2234,7 +2234,7 @@ function adminReports(){
           <td>${!rep ? '<span class="badge badge-pending">Not generated</span>' : rep.approved ? '<span class="badge badge-approved">Approved &amp; visible</span>' : '<span class="badge badge-partial">Drafted — awaiting approval</span>'}</td>
           <td class="row">
             <button class="btn btn-outline btn-sm" data-edit-report="${s.id}|${term}">${rep?"Edit / Review":"Create"}</button>
-            ${rep ? `<button class="btn ${rep.approved?'btn-outline':'btn-gold'} btn-sm" data-approve-report="${s.id}|${term}">${rep.approved?"Unapprove":"Approve"}</button>`:""}
+            ${rep ? `<button class="btn ${rep.approved?'btn-outline':'btn-gold'} btn-sm" data-approve-report="${s.id}|${term}">${rep.approved?"Unapprove":"Approve"}</button>${!rep.approved?`<button class="btn btn-outline btn-sm" data-return-report="${s.id}|${term}">Return for correction</button>`:""}`:""}
           </td>
         </tr>`;
       }).join("")}
@@ -2395,6 +2395,8 @@ function reportEditorModal(){
         </div>
         ${session?.role === "teacher" && assigned.length ? `<div class="help-note">You can enter scores only for the subject(s) assigned to you.</div>` : `<button type="button" class="btn btn-outline btn-sm" id="add-subject-btn">+ Add subject</button>`}
       </div>
+      ${session?.role==="admin" && isBasicAssessmentClass(student?.class) ? `<div class="field" style="border:1px solid var(--line);border-radius:10px;padding:12px"><h4>Assessment marks — Admin correction</h4><p class="help-note">Edit the original subject assessment components. Class totals, exam weighting, grades and positions will be recalculated when saved.</p>${assessmentSubjectsForClass(student.class,term).map(sub=>{const row=assessmentFor(student.class,term,sub)?.students?.[sid]||{};return `<div class="card" style="padding:10px;margin:8px 0"><b>${esc(sub)}</b><div class="grid-3">${[["individualTest","Individual Test",15],["groupWork","Group Work",15],["classTest","Class Test",15],["project","Project",15],["examScore","End-of-Term Exam",100]].map(([key,label,max])=>`<label class="field">${label} (/${max})<input type="number" min="0" max="${max}" step="0.01" data-admin-assessment-sub="${esc(sub)}" data-admin-assessment-field="${key}" value="${row[key]??""}"></label>`).join("")}</div></div>`}).join("")}</div>` : ""}
+      ${session?.role==="admin" && existing?.returnedForCorrection ? `<p class="help-note">Returned for correction: ${esc(existing.returnReason||"No reason supplied")}</p>` : ""}
       <div class="field"><label>Class position</label><input type="text" id="rep-position" value="${esc(draft.position||"")}" placeholder="e.g. 3rd out of 28"></div>
       <div class="field"><label>Attendance summary</label><input type="text" id="rep-attendance" value="${esc(draft.attendanceSummary||"")}" placeholder="e.g. Present 58 / Absent 2"></div>
       <div class="field"><label>Conduct</label><input type="text" id="rep-conduct" value="${esc(draft.conduct||"")}"></div>
@@ -2935,11 +2937,15 @@ function attachHandlers(){
   document.querySelectorAll("[data-approve-report]").forEach(el=>{
     el.onclick = async ()=>{
       const [sid,term] = el.dataset.approveReport.split("|");
-      DB.reports[sid][term].approved = !DB.reports[sid][term].approved;
+      const rep=DB.reports?.[sid]?.[term]; if(!rep)return;
+      if(rep.approved){rep.approved=false;rep.unapprovedBy=session?.displayName||"Administrator";rep.unapprovedAt=new Date().toISOString();}
+      else {rep.approved=true;rep.returnedForCorrection=false;rep.returnReason="";rep.approvedBy=session?.displayName||"Administrator";rep.approvedAt=new Date().toISOString();}
       await saveKey("reports", DB.reports);
       render();
     };
   });
+
+  document.querySelectorAll("[data-return-report]").forEach(el=>{el.onclick=async()=>{const [sid,term]=el.dataset.returnReport.split("|");const rep=DB.reports?.[sid]?.[term];if(!rep)return;const reason=prompt("Explain what needs correction before this report can be approved:");if(reason===null)return;if(!reason.trim()){showToast("Please enter a correction note.");return;}rep.approved=false;rep.returnedForCorrection=true;rep.returnReason=reason.trim();rep.returnedBy=session?.displayName||"Administrator";rep.returnedAt=new Date().toISOString();await saveKey("reports",DB.reports);showToast("Report returned for correction.");render();};});
 
   /* ---- ADMIN: news ---- */
   const newsForm = document.getElementById("news-form");
@@ -3345,6 +3351,25 @@ function attachModalHandlers(){
       if(!draft.subjects.length){ showToast("Enter at least one score for your assigned subject."); return; }
     } else {
       draft.subjects = (draft.subjects||[]).map(x=>({...x, grade:gradeFromScore(x.score) || x.grade}));
+    }
+    if(session?.role==="admin" && isBasicAssessmentClass(getStudent(sid)?.class)){
+      const cls=getStudent(sid).class;
+      const changedSubjects=new Set();
+      document.querySelectorAll("[data-admin-assessment-sub][data-admin-assessment-field]").forEach(input=>{
+        const sub=input.dataset.adminAssessmentSub, field=input.dataset.adminAssessmentField, max=field==="examScore"?100:15;
+        const raw=input.value.trim(); if(raw!=="" && (!Number.isFinite(Number(raw)) || Number(raw)<0 || Number(raw)>max)) throw new Error(`${sub}: ${field} must be between 0 and ${max}.`);
+        const rec=assessmentBucket(cls,term)[sub]; if(!rec?.students?.[sid]) throw new Error(`No saved assessment row exists for ${sub}.`);
+        rec.students[sid][field]=raw===""?"":Number(raw); changedSubjects.add(sub);
+      });
+      if(changedSubjects.size){
+        for(const st of studentsInClass(cls)){
+          const oldRep=(DB.reports[st.id]||{})[term];
+          if(oldRep?.generatedFromAssessments){
+            const rebuilt=buildGeneratedReport(st,cls,term);
+            DB.reports[st.id][term]={...oldRep,...rebuilt,teacherRemark:oldRep.teacherRemark||"",headRemark:oldRep.headRemark||"",conduct:oldRep.conduct||"",interest:oldRep.interest||"",promotedTo:oldRep.promotedTo||nextClassFor(cls)||"",approved:false,returnedForCorrection:false,editedBy:session?.displayName||"Administrator",editedAt:new Date().toISOString()};
+          }
+        }
+      }
     }
     draft.position = document.getElementById("rep-position").value;
     draft.attendanceSummary = document.getElementById("rep-attendance").value;
