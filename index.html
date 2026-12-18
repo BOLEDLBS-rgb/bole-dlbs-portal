@@ -6190,7 +6190,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     const term=uiState.studentReportTerm&&terms.includes(uiState.studentReportTerm)?uiState.studentReportTerm:terms[0];
     const rep=term?(DB.reports[s.id]||{})[term]:null;
     if(!rep) return `<div class="card"><h3>MY TERMLY REPORT</h3><div class="empty"><b>No approved termly report available</b>The Form Master must generate the report and the Admin must approve it before it becomes visible here.</div></div>`;
-    return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:16px;"><select id="student-report-term">${terms.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select><button class="btn btn-gold btn-sm" id="download-report-btn">Download TERMLY REPORT</button></div>
+    return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:16px;"><select id="student-report-term">${terms.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select><div class="row" style="gap:8px"><button class="btn btn-outline btn-sm" data-print-report>Print</button><button class="btn btn-gold btn-sm" id="download-report-btn">Download TERMLY REPORT</button></div></div>
       <div class="termly-preview"><div class="termly-watermark"><img src="${SCHOOL_LOGO}" alt=""></div><div class="termly-school-head"><img src="${SCHOOL_LOGO}" alt="School logo"><div><div class="termly-school-name">BOLE DEEPER LIFE BASIC SCHOOL</div><div class="termly-title">TERMLY REPORT SHEET</div></div></div>
       ${termlyPreviewHtml(s,rep,term)}</div></div>`;
   }
@@ -6231,10 +6231,10 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     render();
   }
 
-  function drawTermlyReportPdf(sid,term){
+  function drawTermlyReportPdf(sid,term,mode,sharedDoc){
     const s=getStudent(sid),rep=(DB.reports[sid]||{})[term];
-    if(!s||!rep?.approved){showToast("This TERMLY REPORT is not approved yet.");return;}
-    const {jsPDF}=window.jspdf, doc=new jsPDF({unit:"mm",format:"a4"});
+    if(!s||!(rep?.approved||session?.role==="admin")){showToast("This TERMLY REPORT is not approved yet.");return;}
+    const {jsPDF}=window.jspdf, doc=sharedDoc||new jsPDF({unit:"mm",format:"a4"});
     const W=210,H=297;
     const burg=[102,39,52], pale=[229,222,180], blue=[214,227,239], border=[35,43,63];
     doc.setDrawColor(...border);doc.setLineWidth(0.7);doc.rect(8,8,W-16,H-16);
@@ -6261,6 +6261,8 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     y+=3;doc.text("Head teacher's Signature: _____________________________    Date: __________________",23,y);
     y=244;doc.setDrawColor(...border);doc.rect(23,y,164,31);doc.setFontSize(7.2);doc.setFont("helvetica","normal");
     const key=["80–100  1 Excellent","70–79  2 V. Good","64–69  3 Good","58–63  4 Good","51–57  5 Credit","43–50  6 Fair","36–42  7 Pass","30–35  8 Weak pass","0–29  9 Fail"];key.forEach((v,i)=>{const col=i<3?0:i<6?1:2,row=i%3;doc.text(v,28+col*53,y+7+row*7);});
+    if(sharedDoc) return doc;
+    if(mode==="print"){doc.autoPrint();window.open(doc.output("bloburl"),"_blank");return;}
     doc.save(`${s.name.replace(/\s+/g,"_")}_${term.replace(/\s+/g,"_")}_Termly_Report.pdf`);
   }
 
@@ -6289,6 +6291,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     .termly-summary{position:relative;display:flex;flex-wrap:wrap;gap:18px;margin-top:16px;color:#6b2737;font-size:12.5px}
     .termly-lines{position:relative;color:#6b2737;font-size:13px;line-height:2;margin-top:12px}
     .grade-key{position:relative;border:1px solid #4b5360;padding:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;color:#6b2737;font-size:10px;margin-top:14px}
+    @media print{@page{size:A4;margin:10mm}body *{visibility:hidden!important}.termly-preview,.termly-preview *{visibility:visible!important}.termly-preview{position:absolute;left:0;top:0;width:100%;border:none!important;padding:0!important}.termly-table{min-width:0!important;width:100%}.dlbs-ui-trigger{display:none!important}}
     @media(max-width:700px){.assessment-head{flex-direction:column}.termly-meta{grid-template-columns:1fr}.termly-school-name{font-size:17px}.termly-title{font-size:15px}.grade-key{grid-template-columns:1fr}.assessment-table{min-width:1250px}}
   `;document.head.appendChild(style);
 
@@ -6617,10 +6620,14 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   const _arAdminReports=adminReports;
   adminReports=function(){
     const cls=uiState.adminReportClass||CLASSES[0],term=uiState.adminReportTerm||TERMS[0],list=studentsInClass(cls);
-    const generated=list.filter(s=>(DB.reports[s.id]||{})[term]?.generatedFromAssessments).length;
-    const ready=list.filter(s=>(DB.reports[s.id]||{})[term]?.generatedFromAssessments && (DB.reports[s.id]||{})[term]?.approved).length;
-    const base=_arAdminReports();
-    const panel=`<div class="card" style="border-top:4px solid var(--gold);"><div class="row" style="justify-content:space-between;align-items:center"><div><h3>TERMLY REPORT APPROVAL</h3><p class="card-sub">Auto-generated reports from Basic 7–9 assessment records. Reports remain hidden from teachers/students until Admin approval.</p></div><span class="badge ${generated&&ready===generated?'badge-approved':'badge-partial'}">${ready}/${generated} APPROVED</span></div></div>`;
+    if(!uiState.adminReportClass){const c=CLASSES.find(c=>studentsInClass(c).some(s=>DB.reports?.[s.id]?.[term]));if(c){uiState.adminReportClass=c;}}
+    const cls2=uiState.adminReportClass||cls, list2=studentsInClass(cls2);
+    const isGen=r=>!!(r&&(r.generatedFromAssessments||r.generatedFromExamOnly));
+    const generated=list2.filter(s=>isGen((DB.reports[s.id]||{})[term])).length;
+    const ready=list2.filter(s=>isGen((DB.reports[s.id]||{})[term]) && (DB.reports[s.id]||{})[term]?.approved).length;
+    const base=_arAdminReports().replace(/(<button[^>]*data-edit-report="([^"]+)"[^>]*>[^<]*<\/button>)/g,(m,btn,key)=>{const [sid,t]=key.split("|");const r=DB.reports?.[sid]?.[t];return isGen(r)?btn+`<button class="btn btn-outline btn-sm" data-admin-report-pdf="${esc(key)}">Download PDF</button><button class="btn btn-outline btn-sm" data-admin-report-print="${esc(key)}">Print</button>`:btn;});
+    const panel=`<div class="card" style="border-top:4px solid var(--gold);"><div class="row" style="justify-content:space-between;align-items:center"><div><h3>TERMLY REPORT APPROVAL</h3><p class="card-sub">Auto-generated reports for ${esc(cls2)} · ${esc(term)}. A report becomes visible to the student (who can then view, print and download it) as soon as you approve it.</p></div><span class="badge ${generated&&ready===generated?'badge-approved':'badge-partial'}">${ready}/${generated} APPROVED</span></div>
+      ${generated?`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;"><button class="btn btn-gold btn-sm" data-admin-approve-all="${esc(cls2)}">Approve all (${generated})</button><button class="btn btn-outline btn-sm" data-admin-class-pdf="${esc(cls2)}">Download all ${esc(cls2)} report cards (PDF)</button></div>`:''}</div>`;
     return panel+base;
   };
 
@@ -6628,6 +6635,28 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   const _arAttachFinal=attachHandlers;
   attachHandlers=function(){
     _arAttachFinal();
+    document.querySelectorAll("[data-print-report]").forEach(el=>el.onclick=()=>window.print());
+    const kindOf=r=>r?.generatedFromAssessments?"a":r?.generatedFromExamOnly?"e":"";
+    const drawOne=(sid,term,mode,doc)=>{const r=DB.reports?.[sid]?.[term],st=getStudent(sid);if(!st||!r)return null;
+      if(kindOf(r)==="a") return drawTermlyReportPdf(sid,term,mode,doc);
+      if(kindOf(r)==="e"&&window.PPSExamOnlyReports?.downloadExamReport) return window.PPSExamOnlyReports.downloadExamReport(st,r,mode,doc);
+      showToast("This report has no printable layout.");return null;};
+    document.querySelectorAll("[data-admin-report-pdf]").forEach(el=>el.onclick=()=>{const [sid,t]=el.dataset.adminReportPdf.split("|");if(!window.jspdf?.jsPDF){showToast("PDF library is unavailable.");return;}drawOne(sid,t,"save");});
+    document.querySelectorAll("[data-admin-report-print]").forEach(el=>el.onclick=()=>{const [sid,t]=el.dataset.adminReportPrint.split("|");if(!window.jspdf?.jsPDF){showToast("PDF library is unavailable.");return;}drawOne(sid,t,"print");});
+    document.querySelectorAll("[data-admin-class-pdf]").forEach(el=>el.onclick=()=>{
+      const cls=el.dataset.adminClassPdf,term=uiState.adminReportTerm||TERMS[0];
+      if(!window.jspdf?.jsPDF){showToast("PDF library is unavailable.");return;}
+      const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});let n=0;
+      studentsInClass(cls).forEach(st=>{const r=DB.reports?.[st.id]?.[term];if(!kindOf(r))return;if(n++)doc.addPage();drawOne(st.id,term,"save",doc);});
+      if(!n){showToast("No generated reports to download for this class and term.");return;}
+      doc.save(`${cls.replace(/\s+/g,"_")}_${term.replace(/\s+/g,"_")}_Report_Cards.pdf`);
+    });
+    document.querySelectorAll("[data-admin-approve-all]").forEach(el=>el.onclick=async()=>{
+      const cls=el.dataset.adminApproveAll,term=uiState.adminReportTerm||TERMS[0];let n=0;
+      studentsInClass(cls).forEach(st=>{const r=DB.reports?.[st.id]?.[term];if(kindOf(r)&&!r.approved){r.approved=true;r.returnedForCorrection=false;r.returnReason="";r.approvedBy=session?.displayName||"Administrator";r.approvedAt=new Date().toISOString();n++;}});
+      if(!n){showToast("Everything generated for this class is already approved.");return;}
+      await saveKey("reports",DB.reports);showToast(`${n} report(s) approved. Students can now view, print and download them.`);render();
+    });
     document.querySelectorAll("[data-edit-report]").forEach(el=>{
       el.onclick=()=>{const [sid,term]=el.dataset.editReport.split("|");uiState.editingReport=sid+"|"+term;uiState.reportDraft=null;renderModals();};
     });
@@ -7500,7 +7529,7 @@ attachHandlers=function(){
   }
   function teacherReportView(){
     const cls=teacherActiveClass(),term=uiState.teachReportTerm||TERMS[0];
-    if(!isLowerReportClass(cls))return window.PPSExamOnlyReports._oldTeacherReports();
+    if(!isLowerReportClass(cls))return _renderExam('teacher','reports');
     const list=studentsInClass(cls),subjects=safeSubjects(cls,term);
     const generated=list.filter(st=>reportFor(st,term)?.generatedFromExamOnly).length;
     const complete=list.length>0&&subjects.length>0&&list.every(st=>subjects.every(sub=>scoreOf(rawMark(cls,term,sub,st.id))!==null));
@@ -7508,21 +7537,21 @@ attachHandlers=function(){
       <div class="row" style="margin:12px 0 16px;flex-wrap:wrap"><select id="teach-report-class">${teacherClasses().map(c=>`<option value="${esc(c)}" ${c===cls?'selected':''}>${esc(sessionClassLabel(c))}</option>`).join('')}</select><select id="teach-report-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select><button class="btn btn-gold" id="generate-exam-only-reports" ${complete?'':'disabled'}>GENERATE CLASS REPORTS</button></div>
       <p class="help-note">Enter and save exam marks for every student and subject first. Reports calculate grades, subject positions and overall class position from exam scores only.</p>
       ${!complete?`<div class="payment-lock-closed">Missing exam marks: ${subjects.filter(sub=>list.some(st=>scoreOf(rawMark(cls,term,sub,st.id))===null)).map(esc).join(', ')||'Add students to this class.'}</div>`:''}
-      <table><thead><tr><th>Student</th><th>Exam marks</th><th>Report status</th><th>Position</th></tr></thead><tbody>${list.map(st=>{const r=reportFor(st,term);return `<tr><td>${esc(st.name)}</td><td>${subjects.filter(sub=>scoreOf(rawMark(cls,term,sub,st.id))!==null).length}/${subjects.length} subjects</td><td>${r?.generatedFromExamOnly?(r.approved?'<span class="badge badge-approved">APPROVED</span>':'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>'):'<span class="badge badge-pending">NOT GENERATED</span>'}</td><td>${esc(r?.position||'—')}</td></tr>`}).join('')}</tbody></table></div>`;
+      <table><thead><tr><th>Student</th><th>Exam marks</th><th>Report status</th><th>Position</th></tr></thead><tbody>${list.map(st=>{const r=reportFor(st,term);return `<tr><td>${esc(st.name)}</td><td>${subjects.filter(sub=>scoreOf(rawMark(cls,term,sub,st.id))!==null).length}/${subjects.length} subjects</td><td>${(r?.generatedFromExamOnly||r?.generatedFromAssessments)?(r.approved?'<span class="badge badge-approved">APPROVED</span>':'<span class="badge badge-partial">AWAITING ADMIN APPROVAL</span>'):'<span class="badge badge-pending">NOT GENERATED</span>'}</td><td>${esc(r?.position||'—')}</td></tr>`}).join('')}</tbody></table></div>`;
   }
   function studentReportView(){
     const st=session?.student;if(!st)return '';
     const approved=TERMS.filter(t=>reportFor(st,t)?.approved);
     const term=uiState.studentReportTerm&&approved.includes(uiState.studentReportTerm)?uiState.studentReportTerm:approved[0];
     const rep=term?reportFor(st,term):null;
-    if(!rep?.generatedFromExamOnly)return window.PPSExamOnlyReports._oldStudentReports();
-    return `<div class="card"><div class="row" style="justify-content:space-between"><h3>MY TERMLY REPORT</h3><select id="student-report-term">${approved.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select><button class="btn btn-gold" id="download-exam-only-report">Download PDF</button></div>${examReportHtml(st,rep)}</div>`;
+    if(!rep?.generatedFromExamOnly)return _renderExam('student','reports');
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h3>MY TERMLY REPORT</h3><select id="student-report-term">${approved.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select><div class="row" style="gap:8px"><button class="btn btn-outline" data-print-report>Print</button><button class="btn btn-gold" id="download-exam-only-report">Download PDF</button></div></div>${examReportHtml(st,rep)}</div>`;
   }
   function examReportHtml(st,rep){return `<div class="termly-preview"><div class="termly-school-head"><img src="${SCHOOL_LOGO}" alt="School logo"><div><div class="termly-school-name">BOLE DEEPER LIFE BASIC SCHOOL</div><div class="termly-title">TERMLY REPORT SHEET</div></div></div><div class="termly-meta"><div>Name: <b>${esc(st.name)}</b></div><div>Class: <b>${esc(st.class)}</b></div><div>Term: <b>${esc(rep.term)}</b></div><div>No. on Roll: <b>${esc(rep.noOnRoll)}</b></div><div>Position: <b>${esc(rep.position||'—')}</b></div><div>Promoted to/Repeated in: <b>${esc(rep.promotedTo||'—')}</b></div></div><div style="overflow-x:auto"><table class="termly-table"><thead><tr><th>SUBJECT</th><th>EXAM SCORE /100</th><th>POSITION</th><th>GRADE</th><th>REMARK</th></tr></thead><tbody>${(rep.subjects||[]).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.examScore??'—')}</td><td>${esc(r.positionInClass||'—')}</td><td>${esc(r.grade||'—')}</td><td>${esc(r.remark||'—')}</td></tr>`).join('')}</tbody></table></div><div class="termly-summary"><span>Total Score: <b>${esc(rep.totalScore??'—')}</b></span><span>Out of: <b>${esc(rep.outOf??'—')}</b></span><span>Attendance: <b>${rep.attendance?.present||0} / ${rep.attendance?.total||0}</b></span></div><div class="termly-lines"><div>Conduct: <b>${esc(rep.conduct||'—')}</b></div><div>Interest: <b>${esc(rep.interest||'—')}</b></div><div>Class teacher's Remarks: <b>${esc(rep.teacherRemark||'—')}</b></div><div>Head teacher's Remarks: <b>${esc(rep.headRemark||'—')}</b></div><div>Head teacher's Signature: __________________________ Date: ______________</div></div></div>`;}
-  function downloadExamReport(st,rep){
+  function downloadExamReport(st,rep,mode,sharedDoc){
     if(!window.jspdf?.jsPDF){showToast('PDF library is unavailable.');return;}
-    const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});doc.setDrawColor(30,55,95);doc.rect(8,8,194,281);doc.setTextColor(20,55,105);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('BOLE DEEPER LIFE BASIC SCHOOL',105,22,{align:'center'});doc.setFontSize(14);doc.text('TERMLY REPORT SHEET',105,31,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(`Name: ${st.name}`,18,43);doc.text(`Class: ${st.class}`,18,50);doc.text(`Term: ${rep.term}`,100,43);doc.text(`Position: ${rep.position||'—'}`,100,50);doc.text(`Promoted to/Repeated in: ${rep.promotedTo||'—'}`,18,57);
-    const body=(rep.subjects||[]).map(r=>[r.name,String(r.examScore??'—'),String(r.positionInClass||'—'),String(r.grade||'—'),String(r.remark||'—')]);doc.autoTable({startY:65,head:[['SUBJECT','EXAM /100','POSITION','GRADE','REMARK']],body,theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[30,75,135]}});let y=(doc.lastAutoTable?.finalY||100)+10;doc.setFontSize(9);doc.text(`Total Score: ${rep.totalScore??'—'} / ${rep.outOf??'—'}`,18,y);doc.text(`Attendance: ${rep.attendance?.present||0} / ${rep.attendance?.total||0}`,110,y);y+=10;for(const [label,val] of [['Conduct',rep.conduct],['Interest',rep.interest],['Class teacher remarks',rep.teacherRemark],['Head teacher remarks',rep.headRemark]]){const lines=doc.splitTextToSize(`${label}: ${val||'—'}`,172);doc.text(lines,18,y);y+=Math.max(7,lines.length*5);}doc.text('Head teacher signature: __________________________  Date: __________',18,275);doc.save(`${String(st.name).replace(/\s+/g,'_')}_${String(rep.term).replace(/\s+/g,'_')}_Termly_Report.pdf`);
+    const doc=sharedDoc||new window.jspdf.jsPDF({unit:'mm',format:'a4'});doc.setDrawColor(30,55,95);doc.rect(8,8,194,281);doc.setTextColor(20,55,105);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('BOLE DEEPER LIFE BASIC SCHOOL',105,22,{align:'center'});doc.setFontSize(14);doc.text('TERMLY REPORT SHEET',105,31,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(`Name: ${st.name}`,18,43);doc.text(`Class: ${st.class}`,18,50);doc.text(`Term: ${rep.term}`,100,43);doc.text(`Position: ${rep.position||'—'}`,100,50);doc.text(`Promoted to/Repeated in: ${rep.promotedTo||'—'}`,18,57);
+    const body=(rep.subjects||[]).map(r=>[r.name,String(r.examScore??'—'),String(r.positionInClass||'—'),String(r.grade||'—'),String(r.remark||'—')]);doc.autoTable({startY:65,head:[['SUBJECT','EXAM /100','POSITION','GRADE','REMARK']],body,theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[30,75,135]}});let y=(doc.lastAutoTable?.finalY||100)+10;doc.setFontSize(9);doc.text(`Total Score: ${rep.totalScore??'—'} / ${rep.outOf??'—'}`,18,y);doc.text(`Attendance: ${rep.attendance?.present||0} / ${rep.attendance?.total||0}`,110,y);y+=10;for(const [label,val] of [['Conduct',rep.conduct],['Interest',rep.interest],['Class teacher remarks',rep.teacherRemark],['Head teacher remarks',rep.headRemark]]){const lines=doc.splitTextToSize(`${label}: ${val||'—'}`,172);doc.text(lines,18,y);y+=Math.max(7,lines.length*5);}doc.text('Head teacher signature: __________________________  Date: __________',18,275);if(sharedDoc)return doc;if(mode==='print'){doc.autoPrint();window.open(doc.output('bloburl'),'_blank');return;}doc.save(`${String(st.name).replace(/\s+/g,'_')}_${String(rep.term).replace(/\s+/g,'_')}_Termly_Report.pdf`);
   }
   window.PPSExamOnlyReports={_oldTeacherReports:typeof teacherTermlyReports==='function'?teacherTermlyReports:function(){return '';},_oldStudentReports:typeof termlyReportForStudent==='function'?termlyReportForStudent:function(){return '';},downloadExamReport};
   const _renderExam=renderSection;
