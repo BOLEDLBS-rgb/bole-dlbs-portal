@@ -1026,7 +1026,7 @@ function renderTeacherSubjects(teacher){
 }
 
 /* ============================= STATE ============================= */
-let DB = { students: [], teachers: [], attendance: {}, feeStructure: {}, feeRecords: {}, reports: {}, news: [], examApprovals: {}, books: [], onlineClasses: [], portalSettings: {}, marks: {}, termControl: {} };
+let DB = { students: [], teachers: [], attendance: {}, feeStructure: {}, feeRecords: {}, scholarships: {}, reports: {}, news: [], examApprovals: {}, books: [], onlineClasses: [], portalSettings: {}, marks: {}, termControl: {} };
 let session = null; // {role:'admin'|'teacher'|'student', ...}
 let view = "landing";
 let subview = "";
@@ -1068,8 +1068,8 @@ function renderPasswordCell(value, key){
 
 function uid(prefix){ return prefix + "_" + Math.random().toString(36).slice(2,9); }
 
-/* ============================= STORAGE ============================= */const REMOTE_KEYS = ["students","teachers","attendance","feeStructure","feeRecords","reports","news","examApprovals","books","onlineClasses","graduatedStudents","marks","portalSettings","adminActivityLog","termControl"];
-const OBJECT_KEYS = new Set(["feeStructure","attendance","feeRecords","reports","examApprovals","marks","portalSettings","termControl"]);
+/* ============================= STORAGE ============================= */const REMOTE_KEYS = ["students","teachers","attendance","feeStructure","feeRecords","scholarships","reports","news","examApprovals","books","onlineClasses","graduatedStudents","marks","portalSettings","adminActivityLog","termControl"];
+const OBJECT_KEYS = new Set(["feeStructure","attendance","feeRecords","scholarships","reports","examApprovals","marks","portalSettings","termControl"]);
 function defaultValueFor(k){ return OBJECT_KEYS.has(k) ? {} : []; }
 function canonicalizeTeacherRecord(t){
   const x={...(t||{})};
@@ -1482,16 +1482,23 @@ async function refresh(spin){
 /* ============================= HELPERS ============================= */
 function studentsInClass(cls){ return DB.students.filter(s=>s.class===cls && s.status!=="left"); }
 function getStudent(id){ return DB.students.find(s=>s.id===id); }
+function activeScholarship(studentId){
+  const row=(DB.scholarships||{})[studentId];
+  return row&&row.active!==false?row:null;
+}
 function feeBalance(studentId){
   const student = getStudent(studentId);
-  if(!student) return {due:0,paid:0,balance:0};
+  if(!student) return {due:0,paid:0,balance:0,waived:0,scholarship:false};
   const due = DB.feeStructure[student.class] || 0;
   const recs = (DB.feeRecords[studentId]||[]).filter(r=>r.status==="confirmed");
   const paid = recs.reduce((a,r)=>a+Number(r.amount),0);
-  return {due, paid, balance: Math.max(due-paid,0)};
+  const scholarship=activeScholarship(studentId);
+  const waived=scholarship?due:0;
+  return {due, paid, waived, scholarship:!!scholarship, balance: scholarship?0:Math.max(due-paid,0)};
 }
 function feeStatusLabel(studentId){
-  const {due,paid,balance} = feeBalance(studentId);
+  const {due,paid,balance,scholarship} = feeBalance(studentId);
+  if(scholarship) return {label:"Scholarship",cls:"badge-approved"};
   if(due===0) return {label:"No fee set", cls:"badge-pending"};
   if(balance<=0) return {label:"Fully paid", cls:"badge-paid"};
   if(paid>0) return {label:"Partial", cls:"badge-partial"};
@@ -1887,7 +1894,7 @@ function renderStudentLogin(){
 
 /* ============================= APP SHELL ============================= */
 function navItemsFor(role){
-  if(role==="admin") return [["overview","Overview"],["students","Classes & Students"],["attendance","Attendance"],["fees","Fees"],["reports","Report Cards"],["news","News & Announcements"]];
+  if(role==="admin") return [["overview","Overview"],["students","Classes & Students"],["scholarships","Students Under Scholarship"],["attendance","Attendance"],["fees","Fees"],["reports","Report Cards"],["news","News & Announcements"]];
   if(role==="teacher") return [["register","Class Register"],["reports","Termly Reports"],["news","News & Announcements"]];
   return [["register","My Register"],["fees","My Fees"],["reports","My Report Card"],["news","News & Announcements"]];
 }
@@ -1922,13 +1929,14 @@ function renderShell(){
 }
 function refreshIcon(){ return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`; }
 function sectionTitle(role, sv){
-  const map = {overview:"Overview", students:"Classes & Students", attendance:"Attendance — All Classes", fees:"Fee Management", reports:"Report Cards", news:"News & Announcements", register: role==="teacher"?"Class Register":"My Attendance Register"};
+  const map = {overview:"Overview", students:"Classes & Students", scholarships:"Students Under Scholarship", attendance:"Attendance — All Classes", fees:"Fee Management", reports:"Report Cards", news:"News & Announcements", register: role==="teacher"?"Class Register":"My Attendance Register"};
   return map[sv] || sv;
 }
 function renderSection(role, sv){
   if(role==="admin"){
     if(sv==="overview") return adminOverview();
     if(sv==="students") return adminStudents();
+    if(sv==="scholarships") return adminScholarships();
     if(sv==="attendance") return adminAttendance();
     if(sv==="fees") return adminFees();
     if(sv==="reports") return adminReports();
@@ -2099,6 +2107,46 @@ function adminAttendance(){
   </div>`;
 }
 
+/* ============================= ADMIN: STUDENTS UNDER SCHOLARSHIP ============================= */
+function adminScholarships(){
+  const awards=Object.values(DB.scholarships||{}).filter(x=>x&&x.active!==false);
+  const totalWaived=awards.reduce((n,x)=>n+Number(x.feeWaived||0),0);
+  const totalRefundOwed=awards.filter(x=>x.refundStatus!=="refunded").reduce((n,x)=>n+Number(x.refundAmount||0)-Number(x.refundPaid||0),0);
+  const all=DB.students.filter(s=>s.status!=="left").slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const selected=uiState.scholarshipAddMode===true;
+  return `
+  <div class="grid-3" style="margin-bottom:18px">
+    <div class="stat"><div class="n">${awards.length}</div><div class="l">Students on scholarship</div></div>
+    <div class="stat"><div class="n">GHS ${totalWaived.toFixed(2)}</div><div class="l">Fees waived</div></div>
+    <div class="stat"><div class="n">GHS ${totalRefundOwed.toFixed(2)}</div><div class="l">Refunds outstanding</div></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><h3>Scholarship register</h3><p class="card-sub">Award one child's school-fee scholarship under the three-children promotion. Any confirmed fees already received are recorded as a refund owed to the parent.</p></div>
+      <button class="btn btn-gold btn-sm" id="scholarship-add-toggle">${selected?"Close student list":"+ Add student"}</button>
+    </div>
+    ${selected?`
+      <div class="row" style="justify-content:space-between;margin:12px 0">
+        <input id="scholarship-search" type="text" placeholder="Search all registered students…" value="${esc(uiState.scholarshipSearch||"")}" style="flex:1;min-width:220px">
+        <button class="btn btn-outline btn-sm" id="scholarship-select-all">Select all shown</button>
+      </div>
+      <div class="ledger"><table><thead><tr><th>Select</th><th>Student</th><th>Class</th><th>Fee status</th><th>Confirmed fees</th></tr></thead><tbody>
+      ${all.filter(st=>!activeScholarship(st.id)&&(!uiState.scholarshipSearch||String(st.name).toLowerCase().includes(String(uiState.scholarshipSearch).toLowerCase())||String(st.class).toLowerCase().includes(String(uiState.scholarshipSearch).toLowerCase()))).map(st=>{
+        const {paid}=feeBalance(st.id);
+        return `<tr><td><input type="checkbox" class="scholarship-student-check" value="${esc(st.id)}"></td><td>${esc(st.name)}</td><td>${esc(st.class)}</td><td>${esc(feeStatusLabel(st.id).label)}</td><td>GHS ${paid.toFixed(2)}</td></tr>`;
+      }).join("")||'<tr><td colspan="5">No eligible students found in the current list.</td></tr>'}
+      </tbody></table></div>
+      <p class="help-note">Review the selected children before awarding. The system records the current class fee as waived and records confirmed payments separately as refunds owed.</p>
+      <button class="btn btn-gold" id="scholarship-award-selected">Award scholarship to selected students</button>
+    `:''}
+  </div>
+  <div class="card">
+    <h3>Students currently under scholarship</h3>
+    ${awards.length?`<div class="ledger"><table><thead><tr><th>Student</th><th>Class</th><th>Date awarded</th><th>Fees waived</th><th>Refund owed</th><th>Refund status</th><th>Action</th></tr></thead><tbody>
+    ${awards.map(a=>{const st=getStudent(a.studentId);const outstanding=Math.max(0,Number(a.refundAmount||0)-Number(a.refundPaid||0));return `<tr><td>${esc(st?.name||a.studentName||"Student record unavailable")}</td><td>${esc(st?.class||a.class||"—")}</td><td>${a.awardedAt?fmtDate(a.awardedAt):"—"}</td><td>GHS ${Number(a.feeWaived||0).toFixed(2)}</td><td>GHS ${outstanding.toFixed(2)}</td><td><span class="badge ${outstanding>0?"badge-partial":"badge-approved"}">${outstanding>0?"Refund pending":"No refund outstanding / refunded"}</span></td><td class="row">${outstanding>0?`<button class="btn btn-outline btn-sm" data-scholarship-refund="${esc(a.studentId)}">Record parent refund</button>`:''}<button class="btn btn-danger btn-sm" data-scholarship-remove="${esc(a.studentId)}">End scholarship</button></td></tr>`;}).join("")}
+    </tbody></table></div>`:'<div class="empty"><b>No scholarship students recorded yet</b>Use Add student to select registered students.</div>'}
+  </div>`;
+}
 /* ============================= ADMIN: FEES ============================= */
 function adminFees(){
   return `
@@ -2808,6 +2856,48 @@ function attachHandlers(){
   });
 
   /* ---- ADMIN: students ---- */
+  const scholarshipToggle=document.getElementById("scholarship-add-toggle");
+  if(scholarshipToggle) scholarshipToggle.onclick=()=>{uiState.scholarshipAddMode=!uiState.scholarshipAddMode;render();};
+  const scholarshipSearch=document.getElementById("scholarship-search");
+  if(scholarshipSearch) scholarshipSearch.oninput=()=>{const pos=scholarshipSearch.selectionStart;uiState.scholarshipSearch=scholarshipSearch.value;const keep=uiState.scholarshipAddMode;render();const next=document.getElementById("scholarship-search");if(next){next.focus();next.setSelectionRange(pos,pos);}};
+  const scholarshipSelectAll=document.getElementById("scholarship-select-all");
+  if(scholarshipSelectAll) scholarshipSelectAll.onclick=()=>document.querySelectorAll(".scholarship-student-check").forEach(x=>x.checked=true);
+  const scholarshipAward=document.getElementById("scholarship-award-selected");
+  if(scholarshipAward) scholarshipAward.onclick=async()=>{
+    if(session?.role!=="admin")return;
+    const ids=[...document.querySelectorAll(".scholarship-student-check:checked")].map(x=>x.value);
+    if(!ids.length){showToast("Select at least one student.");return;}
+    const chosen=ids.map(getStudent).filter(st=>st&&!activeScholarship(st.id));
+    if(!chosen.length)return;
+    if(!confirm("Award the school-fee scholarship to "+chosen.map(x=>x.name).join(", ")+"? Confirmed payments already received will be recorded as refunds owed to the parent."))return;
+    DB.scholarships=DB.scholarships||{};
+    const now=new Date().toISOString();
+    chosen.forEach(st=>{
+      const due=Number(DB.feeStructure[st.class]||0);
+      const paid=(DB.feeRecords[st.id]||[]).filter(r=>r.status==="confirmed").reduce((n,r)=>n+Number(r.amount||0),0);
+      DB.scholarships[st.id]={studentId:st.id,studentName:st.name,class:st.class,active:true,awardedAt:now,awardedBy:session.displayName||"Administrator",feeWaived:due,refundAmount:paid,refundPaid:0,refundStatus:paid>0?"pending":"not_required",refundHistory:[]};
+    });
+    const saved=await saveKey("scholarships",DB.scholarships);
+    if(saved!==false){showToast("Scholarship awards saved. Parent refunds are recorded separately.");uiState.scholarshipAddMode=false;uiState.scholarshipSearch="";render();}
+  };
+  document.querySelectorAll("[data-scholarship-refund]").forEach(btn=>btn.onclick=async()=>{
+    const sid=btn.dataset.scholarshipRefund,a=DB.scholarships?.[sid];if(!a)return;
+    const outstanding=Math.max(0,Number(a.refundAmount||0)-Number(a.refundPaid||0));
+    if(outstanding<=0)return;
+    const reference=prompt("Enter the refund payment reference or receipt number for the parent (leave blank if cash refund):");
+    if(reference===null)return;
+    if(!confirm("Confirm that GHS "+outstanding.toFixed(2)+" has actually been refunded to the parent?"))return;
+    a.refundPaid=Number(a.refundAmount||0);a.refundStatus="refunded";a.refundedAt=new Date().toISOString();a.refundedBy=session.displayName||"Administrator";a.refundHistory=[...(a.refundHistory||[]),{amount:outstanding,reference:reference.trim(),date:a.refundedAt,recordedBy:a.refundedBy}];
+    const saved=await saveKey("scholarships",DB.scholarships);if(saved!==false){showToast("Parent refund recorded.");render();}
+  });
+  document.querySelectorAll("[data-scholarship-remove]").forEach(btn=>btn.onclick=async()=>{
+    const sid=btn.dataset.scholarshipRemove,a=DB.scholarships?.[sid];if(!a)return;
+    if(Number(a.refundAmount||0)>Number(a.refundPaid||0)){showToast("Record the outstanding parent refund before ending this scholarship.");return;}
+    if(!confirm("End this student's scholarship? The fee status will return to the normal fee calculation."))return;
+    a.active=false;a.endedAt=new Date().toISOString();a.endedBy=session.displayName||"Administrator";
+    const saved=await saveKey("scholarships",DB.scholarships);if(saved!==false){showToast("Scholarship ended.");render();}
+  });
+
   const acf = document.getElementById("admin-class-filter");
   if(acf) acf.onchange = ()=>{ uiState.adminClassFilter = acf.value; render(); };
 
