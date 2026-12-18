@@ -4592,6 +4592,10 @@ attachHandlers= function(){
         const requested=canonicalSubject(selectedSubject);
         const assigned=assignedSubjects.map(canonicalSubject);
         if(!assigned.includes(requested)) throw new Error(`You are not assigned to ${selectedSubject} for ${selectedClass}. Ask the admin to update your teacher account.`);
+        if(requested==="FORM MASTER"){
+          const ownFM=String(teacher.formMasterClass||teacher.form_master_class||"").trim();
+          if(ownFM && ownFM!==selectedClass) throw new Error(`You are the Form Master for ${ownFM}, not ${selectedClass}. In ${selectedClass}, log in with the subject you teach.`);
+        }
       }
 
       session={
@@ -4609,6 +4613,7 @@ attachHandlers= function(){
         authEmail:profile.auth_email||boot.authEmail,
         photoData:teacher.photoData||""
       };
+      uiState.assessmentMode=null; uiState.assessmentSubject=null; uiState.primaryAdminClass=null;
       view="app"; subview=""; uiState.loginError=null; render();
     }catch(err){
       console.error("Teacher Supabase login failed",err);
@@ -5880,14 +5885,20 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     if (assignedClass) return assignedClass === target && classes.has(target);
     return marker && classes.has(target);
   };
+  // The Form Master workspace belongs to ONE class only: the class the teacher is
+  // currently working in. It must never jump to another class (e.g. Basic 9 inside Basic 7/8).
   const formMasterClassForSession = () => {
-    const explicit = String(session?.formMasterClass || session?.form_master_class || "").trim();
-    if (explicit && isAssessmentFormMasterFor(explicit)) return explicit;
-    return ["Basic 7","Basic 8","Basic 9"].find(cls => isAssessmentFormMasterFor(cls)) || "";
+    const active = teacherActiveClass();
+    return active && ["Basic 7","Basic 8","Basic 9"].includes(active) && isAssessmentFormMasterFor(active) ? active : "";
   };
   const ASSESSMENT_KEY="__assessmentRecords";
   const BASIC_CLASSES=["Basic 1","Basic 2","Basic 3","Basic 4","Basic 5","Basic 6","Basic 7","Basic 8","Basic 9"];
   const PRIMARY_CLASSES=["Basic 1","Basic 2","Basic 3","Basic 4","Basic 5","Basic 6"];
+  // One class teacher handles every subject in Basic 1–6.
+  const PRIMARY_SUBJECTS=["ENGLISH LANGUAGE","MATHEMATICS","INTEGRATED SCIENCE","RELIGIOUS AND MORAL EDUCATION (R.M.E)","HISTORY","COMPUTING","GONJA"];
+  const normSub=v=>String(v||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
+  const SUB_ALIAS={"ENGLISH":"ENGLISH LANGUAGE","INTEGRATED SCIENCE":"INTERGRATED SCIENCE","CAREER TECHNOLOGY":"CARIER TECHNOLOGY","GONLA":"GONJA","FORMMASTER":"FORM MASTER","RME":"R M E","RELIGIOUS AND MORAL EDUCATION":"R M E","RELIGIOUS AND MORAL EDUCATION (R M E)":"R M E"};
+  const canonSub=v=>{const n=normSub(v);return SUB_ALIAS[n]||n;};
   const COMPONENTS=[
     ["individualTest","INDIVIDUAL TEST",15],
     ["groupWork","GROUP WORK",15],
@@ -5923,6 +5934,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     try{sessionStorage.removeItem(assessmentDraftKey(cls,term,subject));}catch(e){}
   }
   function assessmentSubjectsForClass(cls,term){
+    if(PRIMARY_CLASSES.includes(cls)) return [...PRIMARY_SUBJECTS];
     const found=[];
     const add=sub=>{
       const v=String(sub||"").trim();
@@ -5939,9 +5951,22 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     return found;
   }
   function teacherAssignedSubjects(cls){
-    const assigned=(session?.subjects?.[cls]||[]).filter(x=>x && !/form\s*master/i.test(String(x)));
-    if(PRIMARY_CLASSES.includes(cls) && !assigned.length) return ["ENGLISH LANGUAGE","MATHEMATICS","INTEGRATED SCIENCE","RELIGIOUS AND MORAL EDUCATION (R.M.E)","HISTORY","COMPUTING","GONJA"];
-    return assigned;
+    if(PRIMARY_CLASSES.includes(cls)) return [...PRIMARY_SUBJECTS];
+    return (session?.subjects?.[cls]||[]).filter(x=>x && !/form\s*master/i.test(String(x)));
+  }
+  // Subject the teacher chose at login (if any), matched to the stored subject name.
+  function defaultAssessmentSubject(assigned){
+    if(uiState.assessmentSubject && assigned.includes(uiState.assessmentSubject)) return uiState.assessmentSubject;
+    const login=canonSub(session?.activeSubject||session?.selectedSubject);
+    return assigned.find(s=>canonSub(s)===login)||assigned[0];
+  }
+  function primaryProgress(cls,term){
+    const list=studentsInClass(cls);
+    return PRIMARY_SUBJECTS.map(subject=>{
+      const rec=assessmentFor(cls,term,subject);
+      const complete=list.length>0 && list.every(st=>{const t=assessmentTotals(rec?.students?.[st.id]||{});return t.total!==null&&t.exam70!==null;});
+      return {subject,rec,complete,sent:!!rec?.submitted && rec?.submittedTo==="admin"};
+    });
   }
   function isBasicAssessmentClass(cls){ return BASIC_CLASSES.includes(cls); }
   function clampScore(value,max){
@@ -6015,16 +6040,54 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   }
   async function saveAssessmentData(){ return await saveKey("marks",DB.marks); }
 
+  function assessmentGridHtml(list,rowFor,disabled){
+    return `<div class="ledger"><table class="assessment-table"><thead><tr><th>Student</th><th>Individual Test<br>/15</th><th>Group Work<br>/15</th><th>Class Test<br>/15</th><th>Project<br>/15</th><th>Total<br>/60</th><th>Class Score<br>30%</th><th>End of Term Exam<br>/100</th><th>Exam<br>70%</th><th>Overall Total<br>/100</th></tr></thead><tbody>
+      ${list.map(st=>{const r=rowFor(st.id),t=assessmentTotals(r);return `<tr><td><b>${esc(st.name)}</b></td>
+        ${COMPONENTS.map(([key])=>`<td><input class="assessment-input" data-assessment-student="${esc(st.id)}" data-assessment-field="${key}" type="number" min="0" max="15" step="0.01" value="${r[key]??''}" ${disabled?'disabled':''}></td>`).join('')}
+        <td data-assessment-total="${esc(st.id)}">${t.total??'—'}</td><td data-assessment-class30="${esc(st.id)}">${t.class30??'—'}</td>
+        <td><input class="assessment-input" data-assessment-student="${esc(st.id)}" data-assessment-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" ${disabled?'disabled':''}></td>
+        <td data-assessment-exam70="${esc(st.id)}">${t.exam70??'—'}</td><td data-assessment-overall="${esc(st.id)}">${t.overall??'—'}</td></tr>`}).join('')}
+      </tbody></table></div>`;
+  }
+
   function assessmentRecordView(){
     const cls=teacherActiveClass();
     if(!isBasicAssessmentClass(cls)) return `<div class="card"><h3>ASSESSMENT RECORD</h3><div class="empty"><b>Select Basic 1–9</b>This assessment workspace is available for Basic 1 through Basic 9.</div></div>`;
     const term=uiState.assessmentTerm||TERMS[0];
     const assigned=teacherAssignedSubjects(cls);
-    const subject=uiState.assessmentSubject && assigned.includes(uiState.assessmentSubject)?uiState.assessmentSubject:assigned[0];
+    const subject=defaultAssessmentSubject(assigned);
     if(!subject) return `<div class="card"><h3>ASSESSMENT RECORD</h3><div class="empty"><b>No subject assigned</b>The administrator has not assigned a subject to you for ${esc(cls)}.</div></div>`;
-    const rec=assessmentFor(cls,term,subject);
     const list=studentsInClass(cls);
-    const submitted=!!rec?.submitted; const primary=PRIMARY_CLASSES.includes(cls);
+    const controls=`<div class="row assessment-controls">
+        <select id="assessment-class">${teacherClasses().filter(isBasicAssessmentClass).map(c=>`<option value="${esc(c)}" ${c===cls?'selected':''}>${esc(c)}</option>`).join('')}</select>
+        <select id="assessment-subject">${assigned.map(s=>`<option value="${esc(s)}" ${s===subject?'selected':''}>${esc(s)}</option>`).join('')}</select>
+        <select id="assessment-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
+      </div>`;
+
+    /* ---------- Basic 1–6: one class teacher fills ALL subjects, then sends everything to Admin ---------- */
+    if(PRIMARY_CLASSES.includes(cls)){
+      const prog=primaryProgress(cls,term), cur=prog.find(p=>p.subject===subject);
+      const allSent=prog.every(p=>p.sent), done=prog.filter(p=>p.complete).length;
+      const draft=allSent?{}:readAssessmentDraft(cls,term,subject);
+      const rowFor=sid=>allSent?{}:{...((cur.rec?.students?.[sid])||{}),...((draft?.[sid])||{})};
+      return `<div class="card assessment-card">
+        <div class="assessment-head">
+          <div><h3>ASSESSMENT RECORD</h3><p class="card-sub">${esc(cls)} · ${esc(term)} · Subject: <b>${esc(subject)}</b></p></div>
+          <span class="badge ${allSent?'badge-approved':'badge-pending'}">${allSent?'SENT TO ADMIN':`${done} OF ${prog.length} SUBJECTS COMPLETE`}</span>
+        </div>
+        ${controls}
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin:4px 0 12px;">${prog.map(p=>`<button type="button" class="btn ${p.subject===subject?'btn-gold':'btn-outline'} btn-sm" data-primary-subject="${esc(p.subject)}">${p.sent?'✔ ':p.complete?'✓ ':''}${esc(p.subject)}</button>`).join('')}</div>
+        ${allSent?'<div class="alert alert-success" style="margin:12px 0;padding:14px;border-radius:10px;"><b>ASSESSMENT SENT TO ADMIN</b><br>All subjects for this term have been completed and sent straight to the Admin. The entry form has been cleared. For corrections, contact the Admin.</div>':`<p class="help-note">You teach every subject in ${esc(cls)}. Fill each subject (tap its name above), press <b>SAVE THIS SUBJECT</b> as you go, and when all ${prog.length} subjects are complete press <b>SEND ALL SUBJECTS TO ADMIN</b>. Enter 0–15 for the four class-assessment components and 0–100 for the End of Term Exam.</p>`}
+        ${assessmentGridHtml(list,rowFor,allSent)}
+        <div class="row" style="justify-content:flex-end;margin-top:14px;gap:10px;flex-wrap:wrap;">
+          ${allSent?`<span class="help-note" style="margin-right:auto;">Submission completed for ${esc(term)}.</span>`:`<span class="help-note" style="margin-right:auto;">${done} of ${prog.length} subjects complete. Unsaved entries are kept in this browser tab until you save.</span><button class="btn btn-outline" id="primary-save-subject">SAVE THIS SUBJECT</button><button class="btn btn-gold" id="primary-send-all">SEND ALL SUBJECTS TO ADMIN</button>`}
+        </div>
+      </div>`;
+    }
+
+    /* ---------- Basic 7–9: subject teacher form -> Form Master ---------- */
+    const rec=assessmentFor(cls,term,subject);
+    const submitted=!!rec?.submitted;
     const draft=submitted?{}:readAssessmentDraft(cls,term,subject);
     // Once submitted, clear the visible entry grid. The submitted marks remain
     // safely stored in DB for the Form Master; only the teacher's input view is reset.
@@ -6032,30 +6095,37 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
     return `<div class="card assessment-card">
       <div class="assessment-head">
         <div><h3>ASSESSMENT RECORD</h3><p class="card-sub">${esc(cls)} · ${esc(term)} · Subject: <b>${esc(subject)}</b></p></div>
-        <span class="badge ${submitted?'badge-approved':'badge-pending'}">${submitted?(primary?'SUBMITTED TO ADMIN':'SUBMITTED TO FORM MASTER'):'NOT SUBMITTED'}</span>
+        <span class="badge ${submitted?'badge-approved':'badge-pending'}">${submitted?'SUBMITTED TO FORM MASTER':'NOT SUBMITTED'}</span>
       </div>
-      <div class="row assessment-controls">
-        <select id="assessment-class">${teacherClasses().filter(isBasicAssessmentClass).map(c=>`<option value="${esc(c)}" ${c===cls?'selected':''}>${esc(c)}</option>`).join('')}</select>
-        <select id="assessment-subject">${assigned.map(s=>`<option value="${esc(s)}" ${s===subject?'selected':''}>${esc(s)}</option>`).join('')}</select>
-        <select id="assessment-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      </div>
+      ${controls}
       ${submitted?'<div class="alert alert-success" style="margin:12px 0;padding:14px;border-radius:10px;"><b>ASSESSMENT SUBMITTED</b><br>Assessment for this term has been filled and sent to the Form Master. Your entry form has been cleared. The submitted marks remain available to the designated reviewer.</div>':'<p class="help-note">Enter only 0–15 for the four class-assessment components and 0–100 for the End of Term Exam. The totals and 30%/70% scaling are automatic.</p>'}
-      <div class="ledger"><table class="assessment-table"><thead><tr><th>Student</th><th>Individual Test<br>/15</th><th>Group Work<br>/15</th><th>Class Test<br>/15</th><th>Project<br>/15</th><th>Total<br>/60</th><th>Class Score<br>30%</th><th>End of Term Exam<br>/100</th><th>Exam<br>70%</th><th>Overall Total<br>/100</th></tr></thead><tbody>
-      ${list.map(st=>{const r=rowFor(st.id),t=assessmentTotals(r);return `<tr><td><b>${esc(st.name)}</b></td>
-        ${COMPONENTS.map(([key])=>`<td><input class="assessment-input" data-assessment-student="${esc(st.id)}" data-assessment-field="${key}" type="number" min="0" max="15" step="0.01" value="${r[key]??''}" ${submitted?'disabled':''}></td>`).join('')}
-        <td data-assessment-total="${esc(st.id)}">${t.total??'—'}</td><td data-assessment-class30="${esc(st.id)}">${t.class30??'—'}</td>
-        <td><input class="assessment-input" data-assessment-student="${esc(st.id)}" data-assessment-field="examScore" type="number" min="0" max="100" step="0.01" value="${r.examScore??''}" ${submitted?'disabled':''}></td>
-        <td data-assessment-exam70="${esc(st.id)}">${t.exam70??'—'}</td><td data-assessment-overall="${esc(st.id)}">${t.overall??'—'}</td></tr>`}).join('')}
-      </tbody></table></div>
+      ${assessmentGridHtml(list,rowFor,submitted)}
       <div class="row" style="justify-content:flex-end;margin-top:14px;">
-        ${submitted?`<span class="help-note" style="margin-right:auto;">Submission completed for ${esc(term)}. The saved marks are retained for ${primary?'Admin':'Form Master'} review. For corrections, contact the ${primary?'Admin':'Form Master'}.</span>`:`<span class="help-note" style="margin-right:auto;">Enter marks for all students. Your unfinished entries are kept in this browser tab until you save.</span><button class="btn btn-gold" id="assessment-save-submit">SAVE ALL &amp; SUBMIT TO ${primary?'ADMIN':'FORM MASTER'}</button>`}
+        ${submitted?`<span class="help-note" style="margin-right:auto;">Submission completed for ${esc(term)}. The saved marks are retained for Form Master review. For corrections, contact the Form Master.</span>`:`<span class="help-note" style="margin-right:auto;">Enter marks for all students. Your unfinished entries are kept in this browser tab until you save.</span><button class="btn btn-gold" id="assessment-save-submit">SAVE ALL &amp; SUBMIT TO FORM MASTER</button>`}
       </div>
     </div>`;
   }
 
+  /* A teacher who is Form Master AND teaches a subject in the same class gets both, side by side.
+     Default tab follows what they chose at login; a subject teacher never lands on the approval form. */
+  function teacherAssessmentSection(){
+    const cls=teacherActiveClass();
+    const isFM=["Basic 7","Basic 8","Basic 9"].includes(cls) && isAssessmentFormMasterFor(cls);
+    if(!isFM) return assessmentRecordView();
+    const assigned=teacherAssignedSubjects(cls);
+    if(!assigned.length) return formMasterReportWorkspace();
+    let mode=uiState.assessmentMode;
+    if(mode!=="subject" && mode!=="fm") mode=canonSub(session?.activeSubject||session?.selectedSubject)==="FORM MASTER"?"fm":"subject";
+    const subj=defaultAssessmentSubject(assigned);
+    const tabs=`<div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+      <button type="button" class="btn ${mode==='subject'?'btn-gold':'btn-outline'} btn-sm" data-assessment-mode="subject">My subject assessment${subj?' — '+esc(subj):''}</button>
+      <button type="button" class="btn ${mode==='fm'?'btn-gold':'btn-outline'} btn-sm" data-assessment-mode="fm">Form Master approval — ${esc(cls)}</button></div>`;
+    return tabs+(mode==="fm"?formMasterReportWorkspace():assessmentRecordView());
+  }
+
   function formMasterReportWorkspace(){
-    const cls=formMasterClassForSession()||teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
-    if(!isBasicAssessmentClass(cls) || !isAssessmentFormMasterFor(cls)) return assessmentRecordView();
+    const cls=teacherActiveClass(), term=uiState.assessmentTerm||TERMS[0];
+    if(!["Basic 7","Basic 8","Basic 9"].includes(cls) || !isAssessmentFormMasterFor(cls)) return assessmentRecordView();
     const status=allSubjectsSubmitted(cls,term), list=studentsInClass(cls);
     const reports=list.map(s=>(DB.reports[s.id]||{})[term]).filter(r=>r?.generatedFromAssessments);
     const normalizeSubject=value=>String(value||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ");
@@ -6240,7 +6310,7 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
   const _arSection=renderSection;
   renderSection=function(role,sv){
     if(role==="admin"&&sv==="primary-assessments") return primaryAssessmentAdminView();
-    if(role==="teacher"&&sv==="assessment-record") return String(session?.activeSubject||session?.selectedSubject||"").trim().toUpperCase().replace(/[._-]+/g," ").replace(/\s+/g," ")==="FORM MASTER" ? formMasterReportWorkspace() : assessmentRecordView();
+    if(role==="teacher"&&sv==="assessment-record") return teacherAssessmentSection();
     if(role==="teacher"&&sv==="reports") return teacherTermlyReports();
     if(role==="student"&&sv==="reports") return termlyReportForStudent();
     return _arSection(role,sv);
@@ -6248,21 +6318,40 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
 
   // Primary Basic 1–6 submissions go straight to the Admin, not to a Form Master.
   function primaryAssessmentAdminView(){
-    const term=uiState.primaryAssessmentAdminTerm||TERMS[0], rows=[];
-    PRIMARY_CLASSES.forEach(cls=>Object.entries(assessmentBucket(cls,term)).forEach(([subject,rec])=>{
-      if(rec?.submitted && rec.submittedTo==="admin") rows.push({cls,subject,rec,count:Object.keys(rec.students||{}).length});
-    }));
-    return `<div class="card"><h3>PRIMARY ASSESSMENT SUBMISSIONS</h3><p class="card-sub">Assessments submitted directly by Basic 1–6 class teachers. No Form Master approval is required.</p>
+    const term=uiState.primaryAssessmentAdminTerm||TERMS[0];
+    const info=PRIMARY_CLASSES.map(cls=>{
+      const prog=primaryProgress(cls,term), sent=prog.filter(p=>p.sent).length;
+      const first=prog.find(p=>p.sent)?.rec;
+      const students=studentsInClass(cls);
+      const reports=students.filter(s=>(DB.reports?.[s.id]||{})[term]?.generatedFromAssessments).length;
+      return {cls,prog,sent,first,students,reports};
+    });
+    const sel=uiState.primaryAdminClass&&info.find(x=>x.cls===uiState.primaryAdminClass&&x.sent===PRIMARY_SUBJECTS.length);
+    const viewPanel=sel?`<div class="card" style="margin-top:16px;background:var(--paper);"><h3>${esc(sel.cls)} — ${esc(term)} · overall score /100 per subject</h3><div class="ledger"><table><thead><tr><th>Student</th>${PRIMARY_SUBJECTS.map(s=>`<th>${esc(s)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${sel.students.map(st=>{let sum=0;const cells=PRIMARY_SUBJECTS.map(sub=>{const o=assessmentTotals(assessmentFor(sel.cls,term,sub)?.students?.[st.id]||{}).overall;if(o!==null)sum+=o;return `<td>${o??'—'}</td>`}).join('');return `<tr><td><b>${esc(st.name)}</b></td>${cells}<td><b>${Number(sum.toFixed(2))}</b></td></tr>`}).join('')}</tbody></table></div><p class="help-note">Individual component scores can be corrected from Report Cards after reports are generated.</p></div>`:'';
+    return `<div class="card"><h3>PRIMARY ASSESSMENT SUBMISSIONS</h3><p class="card-sub">Basic 1–6 class teachers complete every subject and send the whole term to the Admin. No Form Master approval is required.</p>
       <div class="row" style="margin-bottom:14px"><select id="primary-admin-assessment-term">${TERMS.map(t=>`<option value="${esc(t)}" ${t===term?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
-      ${rows.length?`<div class="ledger"><table><thead><tr><th>Class</th><th>Subject</th><th>Submitted by</th><th>Students recorded</th><th>Submitted at</th><th>Status</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.cls)}</td><td>${esc(x.subject)}</td><td>${esc(x.rec.submittedByName||'Class Teacher')}</td><td>${x.count}</td><td>${esc(x.rec.submittedAt?new Date(x.rec.submittedAt).toLocaleString():'—')}</td><td><span class="badge badge-approved">RECEIVED BY ADMIN</span></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty"><b>No primary submissions for ${esc(term)}</b>Submitted Basic 1–6 assessments will appear here.</div>`}
+      <div class="ledger"><table><thead><tr><th>Class</th><th>Students</th><th>Subjects received</th><th>Submitted by</th><th>Submitted at</th><th>Status</th><th>Action</th></tr></thead><tbody>${info.map(x=>{const all=x.sent===PRIMARY_SUBJECTS.length;return `<tr><td><b>${esc(x.cls)}</b></td><td>${x.students.length}</td><td>${x.sent} / ${PRIMARY_SUBJECTS.length}</td><td>${esc(x.first?.submittedByName||'—')}</td><td>${esc(x.first?.submittedAt?new Date(x.first.submittedAt).toLocaleString():'—')}</td><td>${all?'<span class="badge badge-approved">RECEIVED BY ADMIN</span>':x.sent?'<span class="badge badge-partial">PARTIAL</span>':'<span class="badge badge-pending">NOT YET SENT</span>'}${x.reports?`<div class="help-note">${x.reports} report(s) generated</div>`:''}</td><td>${all?`<div class="row" style="gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-outline btn-sm" data-primary-view="${esc(x.cls)}">VIEW MARKS</button><button type="button" class="btn btn-gold btn-sm" data-primary-generate="${esc(x.cls)}">${x.reports?'REGENERATE':'GENERATE'} REPORTS</button></div>`:'<span class="help-note">Waiting for teacher</span>'}</td></tr>`}).join('')}</tbody></table></div>
+      ${viewPanel}
     </div>`;
+  }
+
+  async function adminGeneratePrimaryReports(cls,term){
+    if(session?.role!=="admin"){showToast("Only the Admin can generate Basic 1–6 reports.");return;}
+    const prog=primaryProgress(cls,term);
+    if(!prog.every(p=>p.sent&&p.complete)){showToast(`${cls} has not sent complete assessments for every subject yet.`);return;}
+    const list=studentsInClass(cls); if(!list.length){showToast("There are no students in this class.");return;}
+    DB.reports=DB.reports||{};
+    list.forEach(st=>{DB.reports[st.id]=DB.reports[st.id]||{};const old=DB.reports[st.id][term]||{};DB.reports[st.id][term]={...buildGeneratedReport(st,cls,term),teacherRemark:old.teacherRemark||"",headRemark:old.headRemark||"",conduct:old.conduct||"",interest:old.interest||"",promotedTo:old.promotedTo||nextClassFor(cls)||"",approved:false,generatedDate:todayISO()};});
+    await saveKey("reports",DB.reports);
+    showToast(`TERMLY reports generated for ${cls}. Review and approve them under Report Cards.`);
+    render();
   }
 
   // Subject-teacher assessment handlers.
   const _arAttach=attachHandlers;
   attachHandlers=function(){
     _arAttach();
-    const ac=document.getElementById("assessment-class");if(ac)ac.onchange=()=>{session.activeClass=ac.value;uiState.assessmentSubject=null;render();};
+    const ac=document.getElementById("assessment-class");if(ac)ac.onchange=()=>{session.activeClass=ac.value;uiState.assessmentSubject=null;uiState.assessmentMode=null;render();};
     const as=document.getElementById("assessment-subject");if(as)as.onchange=()=>{uiState.assessmentSubject=as.value;render();};
     const at=document.getElementById("assessment-term");if(at)at.onchange=()=>{uiState.assessmentTerm=at.value;render();};
     const aft=document.getElementById("assessment-fm-term");if(aft)aft.onchange=()=>{uiState.assessmentTerm=aft.value;render();};
@@ -6424,6 +6513,70 @@ function resizeImageToBlob(file,maxSize=900,quality=0.82){
         console.error("Assessment submission failed",error);
         if(saveButton){saveButton.disabled=false;saveButton.textContent="SAVE ALL & SUBMIT TO FORM MASTER";}
         showToast(error?.message||"Submission failed. Your draft has been kept. Please try again.");
+      }
+    };
+  };
+
+  // Role tabs, Basic 1–6 teacher actions and Admin primary actions.
+  const _arAttachPrimary=attachHandlers;
+  attachHandlers=function(){
+    _arAttachPrimary();
+    document.querySelectorAll("[data-assessment-mode]").forEach(el=>el.onclick=()=>{uiState.assessmentMode=el.dataset.assessmentMode;render();});
+    document.querySelectorAll("[data-primary-subject]").forEach(el=>el.onclick=()=>{uiState.assessmentSubject=el.dataset.primarySubject;render();});
+    document.querySelectorAll("[data-primary-view]").forEach(el=>el.onclick=()=>{uiState.primaryAdminClass=el.dataset.primaryView;render();});
+    document.querySelectorAll("[data-primary-generate]").forEach(el=>el.onclick=async()=>{
+      const cls=el.dataset.primaryGenerate, term=uiState.primaryAssessmentAdminTerm||TERMS[0];
+      const exists=studentsInClass(cls).some(s=>(DB.reports?.[s.id]||{})[term]?.generatedFromAssessments);
+      if(exists && !window.confirm(`Reports for ${cls} (${term}) already exist. Regenerating will reset their approval. Continue?`)) return;
+      el.disabled=true; await adminGeneratePrimaryReports(cls,term); el.disabled=false;
+    });
+
+    const collectGrid=list=>{const out={};list.forEach(st=>{const r={};document.querySelectorAll(`.assessment-input[data-assessment-student="${st.id}"]`).forEach(el=>r[el.dataset.assessmentField]=el.value.trim());out[st.id]=r;});return out;};
+    const inRange=grid=>Object.values(grid).every(r=>["individualTest","groupWork","classTest","project"].every(k=>r[k]===""||r[k]===undefined||(Number.isFinite(Number(r[k]))&&Number(r[k])>=0&&Number(r[k])<=15))&&(r.examScore===""||r.examScore===undefined||(Number.isFinite(Number(r.examScore))&&Number(r.examScore)>=0&&Number(r.examScore)<=100)));
+    const stashCurrent=()=>{
+      const cls=teacherActiveClass(),term=document.getElementById("assessment-term")?.value||TERMS[0],subject=document.getElementById("assessment-subject")?.value;
+      if(!PRIMARY_CLASSES.includes(cls)||!subject) return null;
+      const list=studentsInClass(cls),grid=collectGrid(list);
+      if(!inRange(grid)){showToast("Class-work scores must be 0–15 and the exam score 0–100.");return null;}
+      const rec=assessmentFor(cls,term,subject)||{students:{}};
+      if(rec.submitted&&rec.submittedTo==="admin"){showToast("This term has already been sent to the Admin.");return null;}
+      rec.students={...(rec.students||{}),...grid};
+      rec.submitted=false;rec.savedAt=new Date().toISOString();rec.savedByName=session?.displayName||"";rec.className=cls;rec.term=term;rec.subject=subject;
+      assessmentBucket(cls,term)[subject]=rec;
+      return {cls,term,subject,list};
+    };
+    const saveSub=document.getElementById("primary-save-subject");
+    if(saveSub)saveSub.onclick=async()=>{
+      const ctx=stashCurrent(); if(!ctx) return;
+      saveSub.disabled=true;saveSub.textContent="SAVING…";
+      try{
+        if(!(await saveAssessmentData())) throw new Error("Could not reach the school database. Your entries are kept in this tab; please retry.");
+        clearAssessmentDraft(ctx.cls,ctx.term,ctx.subject);
+        showToast(`${ctx.subject} saved for ${ctx.cls}.`);render();
+      }catch(err){saveSub.disabled=false;saveSub.textContent="SAVE THIS SUBJECT";showToast(err?.message||"Save failed. Please retry.");}
+    };
+    const sendAll=document.getElementById("primary-send-all");
+    if(sendAll)sendAll.onclick=async()=>{
+      const ctx=stashCurrent(); if(!ctx) return;
+      const {cls,term}=ctx;
+      const missing=primaryProgress(cls,term).filter(p=>!p.complete).map(p=>p.subject);
+      if(missing.length){
+        try{await saveAssessmentData();clearAssessmentDraft(cls,term,ctx.subject);}catch(e){}
+        showToast(`Not ready to send. Still incomplete: ${missing.join(", ")}. Your work on ${ctx.subject} has been saved.`);render();return;
+      }
+      if(!window.confirm(`Send all ${PRIMARY_SUBJECTS.length} subjects for ${cls} — ${term} to the Admin? You will not be able to edit them afterwards.`)) return;
+      const stamp=new Date().toISOString();
+      PRIMARY_SUBJECTS.forEach(sub=>{const r=assessmentFor(cls,term,sub);r.submitted=true;r.submittedTo="admin";r.submittedAt=stamp;r.submittedBy=session?.teacherId||"";r.submittedByName=session?.displayName||"";r.className=cls;r.term=term;r.subject=sub;});
+      sendAll.disabled=true;sendAll.textContent="SENDING…";
+      try{
+        if(!(await saveAssessmentData())) throw new Error("The assessment did NOT reach the school database. Your entries are kept; please retry.");
+        await loadTeacherDataRemote();
+        if(!primaryProgress(cls,term).every(p=>p.sent&&p.complete)) throw new Error("The school database did not return the complete assessment. Please contact the administrator before trying again.");
+        PRIMARY_SUBJECTS.forEach(sub=>clearAssessmentDraft(cls,term,sub));
+        showToast(`All subjects for ${cls} — ${term} have been sent to the Admin.`);render();
+      }catch(err){
+        PRIMARY_SUBJECTS.forEach(sub=>{const r=assessmentFor(cls,term,sub);if(r){r.submitted=false;delete r.submittedTo;}});
+        sendAll.disabled=false;sendAll.textContent="SEND ALL SUBJECTS TO ADMIN";showToast(err?.message||"Sending failed. Please retry.");
       }
     };
   };
