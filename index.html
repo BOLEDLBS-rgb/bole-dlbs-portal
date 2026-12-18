@@ -3382,6 +3382,7 @@ function attachModalHandlers(){
     draft.approved = existing?.approved || false;
     DB.reports[sid] = DB.reports[sid] || {};
     DB.reports[sid][term] = draft;
+    if(session?.role==="admin" && isBasicAssessmentClass(getStudent(sid)?.class)) await saveKey("marks",DB.marks);
     await saveKey("reports", DB.reports);
     uiState.editingReport=null; uiState.reportDraft=null;
     showToast("Report saved.");
