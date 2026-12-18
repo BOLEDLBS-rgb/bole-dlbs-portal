@@ -2132,11 +2132,11 @@ function adminScholarships(){
         <input id="scholarship-search" type="text" placeholder="Search all registered students…" value="${esc(uiState.scholarshipSearch||"")}" style="flex:1;min-width:220px">
         <button class="btn btn-outline btn-sm" id="scholarship-select-all">Select all shown</button>
       </div>
-      <div class="ledger"><table><thead><tr><th>Select</th><th>Student</th><th>Class</th><th>Fee status</th><th>Confirmed fees</th></tr></thead><tbody>
+      <div class="ledger"><table><thead><tr><th>Select</th><th>Student</th><th>Class</th><th>Parent contact</th><th>Fee status</th><th>Confirmed fees</th></tr></thead><tbody>
       ${all.filter(st=>!activeScholarship(st.id)&&(!uiState.scholarshipSearch||String(st.name).toLowerCase().includes(String(uiState.scholarshipSearch).toLowerCase())||String(st.class).toLowerCase().includes(String(uiState.scholarshipSearch).toLowerCase()))).map(st=>{
         const {paid}=feeBalance(st.id);
-        return `<tr><td><input type="checkbox" class="scholarship-student-check" value="${esc(st.id)}"></td><td>${esc(st.name)}</td><td>${esc(st.class)}</td><td>${esc(feeStatusLabel(st.id).label)}</td><td>GHS ${paid.toFixed(2)}</td></tr>`;
-      }).join("")||'<tr><td colspan="5">No eligible students found in the current list.</td></tr>'}
+        return `<tr><td><input type="checkbox" class="scholarship-student-check" value="${esc(st.id)}"></td><td>${esc(st.name)}</td><td>${esc(st.class)}</td><td>${esc(st.parentContact||"—")}</td><td>${esc(feeStatusLabel(st.id).label)}</td><td>GHS ${paid.toFixed(2)}</td></tr>`;
+      }).join("")||'<tr><td colspan="6">No eligible students found in the current list.</td></tr>'}
       </tbody></table></div>
       <p class="help-note">Review the selected children before awarding. The system records the current class fee as waived and records confirmed payments separately as refunds owed.</p>
       <button class="btn btn-gold" id="scholarship-award-selected">Award scholarship to selected students</button>
@@ -2189,12 +2189,15 @@ function adminFeeRecords(){
     </div>    ${list.length===0 ? `<div class="empty"><b>No students in ${cls}</b></div>` : list.map(s=>{
       const {due,paid,balance} = feeBalance(s.id);
       const recs = DB.feeRecords[s.id]||[];
+      const scholarship=activeScholarship(s.id);
+      const refundOutstanding=scholarship?Math.max(0,Number(scholarship.refundAmount||0)-Number(scholarship.refundPaid||0)):0;
+      const netRetained=Math.max(0,paid-refundOutstanding);
       return `
       <div class="card" style="background:var(--paper);box-shadow:none;">
         <div class="row" style="justify-content:space-between;">
           <div><b>${esc(s.name)}</b> <span class="badge ${feeStatusLabel(s.id).cls}">${feeStatusLabel(s.id).label}</span></div>
           <div class="row">
-            <span class="mono" style="font-size:12.5px;">Due: GHS ${due} &nbsp; Paid: GHS ${paid} &nbsp; Balance: GHS ${balance}</span>
+            <span class="mono" style="font-size:12.5px;">Due: GHS ${due} &nbsp; Received: GHS ${paid} &nbsp; Balance: GHS ${balance}${scholarship?` &nbsp; Refund owed: GHS ${refundOutstanding} &nbsp; Net retained: GHS ${netRetained}`:""}</span>
             <button class="btn btn-gold btn-sm" data-add-payment="${s.id}">+ Record manual payment</button>
           </div>
         </div>
